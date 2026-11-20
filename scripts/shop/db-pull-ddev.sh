@@ -6,6 +6,7 @@
 # Standardmäßig ohne Kunden-/Bestell-/Anfragedaten; --with-customer-data übernimmt alles (Order-Debugging).
 # Danach gilt immer: Captcha aus, URLs umgeschrieben, admin/shopware vorhanden, kein Tracking, Mailer auf Mailpit,
 # nur Vorkasse und Rechnung als Zahlungsarten (PayPal, Mollie, Amazon Pay sind Live-Konten und bleiben aus).
+# Die API-Integrationen von ddev (PIM, ESSY usw.) behalten ihre Schlüssel.
 #
 MARKER_DIR="${MARKER_DIR:-$HOME/.essmann-ops/shop-ddev}"
 SHOP_ROOT="${DDEV_APPROOT:-$(pwd)}"
@@ -100,6 +101,24 @@ echo "→ Sichere lokale DooFinder-Config (eigener ddev-Account + Management-API
 DOOFINDER_BACKUP="/tmp/essmann-doofinder-config-backup.sql"
 ddev exec mysqldump db --no-create-info --skip-add-locks --compact --replace \
     --where="configuration_key LIKE 'DooFinder.config.%' OR configuration_key LIKE 'Essmann.config.doofinder%'" system_config > "$DOOFINDER_BACKUP" 2>/dev/null || true
+
+echo "→ Sichere die API-Integrationen von ddev (PIM, ESSY usw., sonst gelten danach die Schlüssel von Live und jede Anbindung muss neu eingerichtet werden)..."
+INTEGRATION_BACKUP="$(mktemp -t essmann-integration-backup)"
+trap 'rm -f "$INTEGRATION_BACKUP"' EXIT
+# App-Integrationen (DooFinder, Swag*) gehören zur App-Registrierung und kommen weiter von Live. acl_role nur ergänzen
+# (INSERT IGNORE): ein REPLACE löschte per CASCADE die Rollen-Zuordnungen der Benutzer, app.acl_role_id ist RESTRICT.
+APP_INTEGRATIONS="SELECT integration_id FROM app WHERE integration_id IS NOT NULL"
+INTEGRATION_DUMP_OPTS=(--no-create-info --skip-triggers --compact --complete-insert --skip-lock-tables)
+{
+    ddev exec mysqldump db "${INTEGRATION_DUMP_OPTS[@]}" --insert-ignore \
+        --where="id IN (SELECT acl_role_id FROM integration_role WHERE integration_id NOT IN ($APP_INTEGRATIONS))" acl_role
+    ddev exec mysqldump db "${INTEGRATION_DUMP_OPTS[@]}" --replace --where="id NOT IN ($APP_INTEGRATIONS)" integration
+    ddev exec mysqldump db "${INTEGRATION_DUMP_OPTS[@]}" --insert-ignore \
+        --where="integration_id NOT IN ($APP_INTEGRATIONS)" integration_role
+} > "$INTEGRATION_BACKUP" 2>/dev/null || {
+    echo "  WARNUNG: Sicherung fehlgeschlagen, nach dem Import gelten die Integrationen von Live."
+    : > "$INTEGRATION_BACKUP"
+}
 
 echo "→ Importiere in ddev ($(( ACTUAL_SIZE / 1024 / 1024 )) MB)..."
 ddev import-db --file="$TMP_FILE"
@@ -234,6 +253,17 @@ ddev exec bin/console plugin:deactivate DIScoGA4 --quiet 2>/dev/null || true
 
 echo "→ PayPal/Mollie/Amazon Pay deaktivieren (Live-Konten, echte Zahlungen; auf ddev gibt es nur Vorkasse und Rechnung)..."
 ddev exec mysql db -e "UPDATE payment_method SET active = 0 WHERE handler_identifier LIKE '%PayPal%' OR handler_identifier LIKE '%Mollie%' OR handler_identifier LIKE '%Amazon%';"
+
+# Nach den Schutzschritten: scheitert das Zurückspielen, steht nur die Integration falsch, nie der Live-SMTP.
+# REPLACE auf integration löscht per CASCADE die Rollen-Zuordnung derselben ID, die Sicherung bringt sie danach zurück.
+echo "→ API-Integrationen von ddev zurückspielen (Schlüssel wie vor dem Import; eine Live-Integration mit derselben ID wird ersetzt)..."
+if [ -s "$INTEGRATION_BACKUP" ]; then
+    ddev exec mysql db < "$INTEGRATION_BACKUP" \
+        || echo "  WARNUNG: Zurückspielen fehlgeschlagen, es gelten die Integrationen von Live (PIM/ESSY dann neu einrichten)."
+else
+    echo "  Nichts gesichert, es gelten die Integrationen von Live."
+fi
+rm -f "$INTEGRATION_BACKUP"
 
 echo "→ Elasticsearch-Index neu aufbauen (Live nutzt ES 7.10.2) — MUSS nach den Migrationen laufen, sonst schlagen Indexing-Jobs auf Spalten fehl, die die Essmann-Migrationen gerade erst angelegt haben..."
 ddev exec bin/console es:index

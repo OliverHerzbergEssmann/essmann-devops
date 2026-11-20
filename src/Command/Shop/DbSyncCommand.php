@@ -28,7 +28,8 @@ Holt den Live-Stand in die Zielumgebung. Zuerst werden die Fremd-Plugin-Dateien 
 (WebLabels, ShopPlugin und EssmannFaq bleiben auf dem Git-Stand), dann der Datenbank-Dump importiert.
 Danach gilt immer: Captcha aus, URLs der Zielumgebung, Admin-Login admin/shopware, kein Tracking,
 Mailer auf Mailpit. Ohne --with-customer-data werden Kunden, Bestellungen, Anfragen, Newsletter-Abonnenten,
-Gast-Bewertungen und das Mail-Archiv gelöscht.
+Gast-Bewertungen und das Mail-Archiv gelöscht. Die API-Integrationen des Ziels (PIM, ESSY usw., ohne
+App-Integrationen) werden vor dem Import gesichert und danach zurückgespielt, ihre Schlüssel bleiben gültig.
 
   ops shop:db:sync stage
   ops shop:db:sync ddev --with-customer-data

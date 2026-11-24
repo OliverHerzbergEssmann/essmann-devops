@@ -109,7 +109,6 @@ if [ "$WITH_CATEGORY_CONTENT" = 1 ]; then
   console essmann:setup:category-content-block
   console essmann:import:category-content --write
   console essmann:import:category-faq --write
-  console essmann:cleanup:legacy-seo-slot --write
   clear_pools
   console cache:clear
   reset_opcache

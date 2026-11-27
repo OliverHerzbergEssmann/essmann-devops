@@ -54,6 +54,8 @@ Bilder zurückspielen (nur nach Auftrag, schreibt auf Live): die gewünschte Sic
 ## Was wo läuft
 
 - **Shop Stage:** Checkout `/home/herzberg/monorepo` (Branch `stage`), Docroot `/var/www/shopware`, Console als `www-data` per sudo.
+  Bilder und PDFs liefert Stage erst lokal aus und holt nur Fehlendes von Live. Der nginx-vhost dazu liegt als Kopie unter
+  `server/stage/nginx/` und wird von Hand eingespielt, siehe [server/stage/nginx/README.md](server/stage/nginx/README.md).
 - **Shop Live:** Checkout `~/essmann-shop-release` (Branch `release`), Docroot der Hosting-Umgebung, Git über den GitHub-Key des Servers.
 - **ESSY Produktion:** läuft auf dem Stage-Host unter `/var/www/kern-poc`, Code gehört `herzberg`, `var/` gehört `www-data`.
   Der Aufbau mit Release-Ordnern und eigenem Benutzer aus `kern-poc/bin/deploy.sh` wartet auf die Einrichtung durch die IT;

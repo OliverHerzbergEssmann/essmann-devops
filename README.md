@@ -25,13 +25,31 @@ Keine Zugangsdaten in diesem Repo: Datenbank-Zugänge liest jedes Skript auf dem
 | `ops shop:plugins:sync stage\|ddev` | Fremd-Plugin-Ordner per rsync und `composer.json`/`composer.lock` von Live (Live ist die Composer-Wahrheit), dann `composer install`, Core-Migrationen und Cache-Kette, auf Stage auch Opcache. `--dry-run` zeigt Datei- und Paket-Unterschiede |
 | `ops shop:composer:push stage\|live` | Gegenrichtung zu `shop:plugins:sync`, für Core-Updates (ddev, dann Stage, dann Live): lädt `composer.json`/`composer.lock` aus dem Shop-Repo hoch, sichert den alten Stand, `composer install` (Dev-Pakete wie bisher auf dem Ziel), `plugin:refresh`, Core-Migrationen, Assets, Theme, Cache, Redis-Pools, Opcache, Smoke-Test. live: nur committeter Stand und nur, wenn Stage denselben `composer.lock` hat; vorher Trockenlauf, Rückfrage, Live-DB-Backup. `--dry-run` zeigt die Paket-Unterschiede |
 | `ops shop:deploy stage` | main nach stage mergen und pushen, auf Stage: Plugins inkl. EssmannFaq-Submodule, composer install, Core- und Plugin-Migrationen (bei neuer Plugin-Version `plugin:update`), `scheduled-task:register`, Cache-Kette, Opcache. Keine Tests |
-| `ops shop:deploy live` | Zeigt die Commits `origin/release..origin/stage`, prüft ShopPlugin-Version gegen CHANGELOG, fragt nach, pusht release (pre-push-Hook fragt `yes`), Live-DB-Backup, dann auf Live der Ablauf aus DEPLOYMENT.md mit Plugin-Backup, Core-Migrationen (nach einem Core-Update Pflicht vor Cache und Opcache), Cache-Kette, Opcache und Smoke-Test. `--skip-merge`, `--with-category-content` |
+| `ops shop:deploy live` | Zeigt die Commits `origin/release..origin/stage`, prüft ShopPlugin-Version gegen CHANGELOG, fragt nach, pusht release (pre-push-Hook fragt `yes`), Live-DB-Backup (Kopie nach `~/Backups/essmann-shop/db/`, die neuesten 3 bleiben), dann auf Live der Ablauf aus DEPLOYMENT.md mit Plugin-Backup, Core-Migrationen (nach einem Core-Update Pflicht vor Cache und Opcache), Cache-Kette, Opcache und Smoke-Test. `--skip-merge`, `--with-category-content` |
 | `ops shop:cleanup ddev\|stage\|live` | Löscht alte Logfiles (`var/log`), alte Exporte und den alten Google-Feed (`files/export`) und ruft `import-export:delete-expired` auf. Alt = älter als `--days` (Vorgabe 7). Erst Trockenlauf, auf stage und live dann Rückfrage. `--dry-run`, `--yes`, `--days`, `--feed-pattern` (Vorgabe `*google*`) |
+| `ops shop:media:backup` | Sichert alle Bilder von Live (`public/media` mit Originalen und PDFs, `public/thumbnail`) auf den Mac nach `~/Backups/essmann-shop/media/<Zeitstempel>/`. Auf Live nur lesend. Unverändertes wird als Hardlink auf die vorige Sicherung gelegt, die neuesten 3 Sicherungen bleiben, ein abgebrochener Lauf wird fortgesetzt. Läuft nur auf Zuruf, kein Deploy ruft es auf. `--dry-run`, `--no-thumbnails`, `--keep` |
 | `ops essy:deploy` | origin/main auf den Server: Dateien kopieren, `composer install --no-dev`, alten Cache leeren, Konfiguration prüfen, DB sichern, Migrationen, Assets, Cache, Web-Test auf `/login`. `--force` |
 
 Jeder Deploy und Sync schreibt eine Marker-Datei (`~/.essmann-ops/<app>/last-deploy`, `last-sync`, `last-plugins`, `last-composer`)
 im Home des Deploy-Benutzers auf dem jeweiligen System. `ops status` liest sie. Umgebungen, Pfade und Benutzer
 stehen in `config/environments.yaml`.
+
+## Sicherungen auf dem Mac
+
+Zentraler Ordner: `~/Backups/essmann-shop` (`backup.dir` in `config/environments.yaml`), nur für den eigenen Benutzer lesbar.
+
+| Unterordner | Inhalt | Entsteht durch | Es bleiben |
+|---|---|---|---|
+| `db/` | `essmann-live-backup-<Zeitstempel>.sql.gz`, Dump der Live-Datenbank mit Kundendaten | `ops shop:deploy live`, `ops shop:composer:push live` | die neuesten 3 (`backup.keep`) |
+| `media/` | `<Zeitstempel>/media` und `<Zeitstempel>/thumbnail`, vollständige Kopie der Bilder von Live | `ops shop:media:backup`, nur auf Zuruf | die neuesten 3 |
+
+Auf Live selbst wird nie eine Sicherung gelöscht (`~/backups/` dort wächst weiter). Die Bilder bleiben bei einem Deploy
+auf Live und werden nicht mitgezogen. Die Dumps aus der Zeit davor liegen noch unter `essmann-shop/var/` und werden von
+`ops` nicht angefasst. Aufräumen heißt: Nach einem erfolgreichen Lauf werden ältere Sicherungen mit Zeitstempel-Namen
+gelöscht, alles andere im Ordner bleibt stehen (`keep_latest` in `scripts/lib.sh`, Prüfung mit `bash tests/keep-latest.sh`).
+
+Bilder zurückspielen (nur nach Auftrag, schreibt auf Live): die gewünschte Sicherung per `rsync -rlt` aus
+`media/<Zeitstempel>/media/` nach `public/media/` auf Live kopieren, Thumbnails entsprechend.
 
 ## Was wo läuft
 

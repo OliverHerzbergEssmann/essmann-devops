@@ -18,3 +18,28 @@ write_marker() {
     for kv in "$@"; do printf '%s\n' "$kv"; done
   } > "$file"
 }
+
+# keep_latest <ordner> <anzahl> <namensmuster-als-regex>  lässt im Ordner nur die neuesten <anzahl> Einträge
+# stehen, deren Name dem Muster entspricht, und löscht die älteren. "Neueste" heißt: Name sortiert am weitesten
+# hinten, die Namen tragen deshalb einen Zeitstempel (JJJJMMTT-HHMMSS). Alles andere im Ordner bleibt unberührt.
+# Mit KEEP_LATEST_DRY_RUN=1 wird nur gezeigt, was gelöscht würde.
+keep_latest() {
+  local dir="$1" keep="$2" pattern="$3" name total remove
+  case "$keep" in ''|*[!0-9]*) fail "keep_latest: Anzahl muss eine ganze Zahl sein, war '$keep'." ;; esac
+  [ "$keep" -ge 1 ] || fail "keep_latest: Anzahl muss mindestens 1 sein."
+  case "$dir" in /*) ;; *) fail "keep_latest: Ordner muss ein absoluter Pfad sein, war '$dir'." ;; esac
+  [ -d "$dir" ] || return 0
+
+  total=$(ls -1 "$dir" | grep -E -c -- "^${pattern}\$" || true)
+  remove=$(( total - keep ))
+  [ "$remove" -gt 0 ] || return 0
+
+  ls -1 "$dir" | grep -E -- "^${pattern}\$" | LC_ALL=C sort | head -n "$remove" | while IFS= read -r name; do
+    if [ "${KEEP_LATEST_DRY_RUN:-0}" = "1" ]; then
+      note "würde löschen: $name"
+    else
+      note "lösche alte Sicherung: $name"
+      rm -rf -- "${dir:?}/${name:?}"
+    fi
+  done
+}

@@ -45,7 +45,12 @@ final class Environments
                 repo: $appData['repo'],
                 environments: $environments,
                 smoke: $appData['smoke'] ?? [],
+                backupDir: $appData['backup']['dir'] ?? null,
+                backupKeep: (int) ($appData['backup']['keep'] ?? 3),
             );
+            if ($apps[$appName]->backupKeep < 1) {
+                throw new \RuntimeException(sprintf('%s: backup.keep muss mindestens 1 sein.', $appName));
+            }
         }
 
         return new self($apps);

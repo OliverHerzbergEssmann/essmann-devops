@@ -10,9 +10,18 @@
 #   branch      Branch, der auf dieser Umgebung läuft
 #   marker_dir  Ordner für die Marker-Dateien (letzter Deploy, letzter Sync); liegt im Home des Deploy-Benutzers
 #   ssh_direct  user@host für Sprünge von einem anderen Server aus, wo der Alias aus ~/.ssh/config nicht gilt
+#
+# Felder je Anwendung (optional):
+#   backup.dir   Sicherungsordner auf dem Mac
+#   backup.keep  so viele Sicherungen bleiben je Unterordner stehen
 shop:
   label: ESSMANN Shop
   repo: ~/code/essmann-shop
+  # Zentraler Sicherungsordner auf dem Mac: db/ (Live-DB-Backups vor Deploy und Core-Update) und media/
+  # (Bilder von Live, `ops shop:media:backup`). In jedem Unterordner bleiben die neuesten `keep` Sicherungen.
+  backup:
+    dir: ~/Backups/essmann-shop
+    keep: 3
   smoke:
     listing_path: /industriewaagen/
     product_path: /pruefgewichte/klasse-e1/

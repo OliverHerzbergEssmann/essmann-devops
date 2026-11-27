@@ -36,7 +36,7 @@ src/Shell/Markers.php          Marker lesen und parsen
 src/Status/Collector.php       sammelt Probe, HTTP-Prüfung und Git-Abstände je Umgebung
 src/Command/OpsCommand.php     Basis: Runner, scriptEnv() (ROOT, PHP, BRANCH, URL, MARKER_DIR, CHECKOUT, GIT_SSH_COMMAND)
 src/Command/StatusCommand.php  ops status
-src/Command/Shop/              DbSyncCommand, PluginsSyncCommand, ComposerPushCommand, DeployCommand (stage und live), CleanupCommand
+src/Command/Shop/              DbSyncCommand, PluginsSyncCommand, ComposerPushCommand, DeployCommand (stage und live), CleanupCommand, MediaBackupCommand
 src/Command/Essy/              DeployCommand
 scripts/shop/probe.sh          liest Zustand (key=value), ändert nichts
 scripts/shop/db-sync-stage.sh  läuft auf Stage; Inhalt = das frühere db-sync.sh des Shop-Repos
@@ -46,7 +46,10 @@ scripts/shop/composer-push.sh  läuft auf dem Ziel (Stage, Live): composer.json/
 scripts/shop/deploy-stage.sh   läuft auf Stage: git pull + submodule, rsync der drei eigenen Plugins, composer, Migrationen, Cache-Kette, Opcache
 scripts/shop/deploy-live.sh    läuft auf Live: Ablauf aus DEPLOYMENT.md mit Plugin-Tarball, Cache-Kette, Opcache-Schleife, Smoke-Test
 scripts/shop/cleanup.sh        läuft auf dem Ziel: löscht Logs (var/log), Exporte und alten Google-Feed (files/export) älter als DAYS Tage, dann import-export:delete-expired
-scripts/shop/live-db-backup.sh läuft auf dem Mac: retiniertes Live-Backup (bleibt auf Live und lokal unter var/ des Shop-Repos)
+scripts/shop/live-db-backup.sh läuft auf dem Mac: Dump der Live-DB, bleibt auf Live (~/backups, dort wird nie gelöscht), Kopie nach LOCAL_DIR; mit KEEP bleiben dort die neuesten KEEP
+scripts/shop/media-backup.sh   läuft auf dem Mac: Bilder von Live (public/media, public/thumbnail) als Sicherung mit Hardlinks in den zentralen Ordner, liest auf Live nur
+scripts/lib.sh                 Helfer für lokale Skripte, darunter keep_latest (Aufräumen alter Sicherungen)
+tests/keep-latest.sh           prüft keep_latest in einem Wegwerf-Ordner (bash tests/keep-latest.sh)
 scripts/essy/probe.sh          liest Zustand von ESSY
 scripts/essy/deploy-prod.sh    läuft auf dem Server: Dateien, composer --no-dev, alten Cache leeren, Umgebungsprüfung, Sicherung, Migrationen, Assets, Cache, Web-Test
 ```
@@ -85,6 +88,7 @@ kommen teils per Composer (B2B, webla_zusatzoptionen, Frosh), teils als Ordner u
 
 ## Entscheidungen
 
+- **26.11.2026, Olli:** Ein zentraler Sicherungsordner auf dem Mac, der die letzten 3 Kopien behält, auch für die DB-Backups des Live-Deploys. Dazu ein Befehl, der einmal alle Bilder von Live auf den Mac sichert. Die Bilder werden nicht bei jedem Deploy mitgezogen, sie bleiben bis auf Weiteres nur auf Live. Umgesetzt als `~/Backups/essmann-shop` mit `db/` und `media/` (Ort und Anzahl in `config/environments.yaml`, `backup`). Ort und Hardlink-Verfahren sind Vorschlag von Claude, von Olli noch nicht bestätigt.
 - **18.11.2026, Olli:** Core-Updates laufen in der Reihenfolge ddev, Stage, Live (Auftrag: „Update auf 6.6.10.32 auf ddev und Stage durchführen und für Live vorbereiten“). Dafür gibt es `shop:composer:push`, das den `composer.lock` aus dem Shop-Repo einspielt. Die Entscheidung vom 19.10. bleibt für alles, was direkt auf Live aktualisiert wird (Plugins): das holt weiter `shop:plugins:sync` von Live. Annahme, von Olli noch nicht bestätigt: Das gilt ab jetzt für jedes Core-Update, nicht nur für dieses.
 - **02.11.2026, Olli (mehrfach gesagt):** Auf ddev und Stage gibt es immer nur Vorkasse und Rechnung. PayPal, Mollie und Amazon Pay sind Live-Konten mit echten Zahlungen und bleiben beim Testen aus. Beide DB-Skripte deaktivieren sie nach jedem Sync; nur Stage hat die Ausnahme `--with-live-payment-methods`, ddev hat keine.
 - **19.10.2026, Olli:** Eigenes Repo mit Symfony-Console-App statt Commands im ShopPlugin (der Branch `feature/dev-ops` vom 20.07.2026 im Shop-Repo hatte das; Ideen übernommen, Code nicht) und statt Makefile.
@@ -111,6 +115,7 @@ ein nicht leerer Wert in `.env.local` gewinnt dagegen immer. Shop: `.env.local` 
 
 ## Gedächtnis
 
+- **26.11.2026:** Zentraler Sicherungsordner und Bilder-Sicherung. `config/environments.yaml` kennt je Anwendung `backup.dir` und `backup.keep` (`App::localBackupDir()`). `shop:deploy live` und `shop:composer:push live` legen das Live-DB-Backup nach `<backup.dir>/db` statt nach `essmann-shop/var/` und lassen dort die neuesten 3 stehen (`live-db-backup.sh` mit `KEEP`; ohne `KEEP`, etwa über den alten Wrapper im Shop-Repo, wird lokal weiter nichts gelöscht). Neuer Befehl `ops shop:media:backup` mit `scripts/shop/media-backup.sh`: `public/media` und `public/thumbnail` von Live nach `<backup.dir>/media/<Zeitstempel>`, Unverändertes per `rsync --link-dest` als Hardlink, erst ein vollständiger Lauf wird aus `.partial` umbenannt und zählt. Aufräumen über `keep_latest` in `scripts/lib.sh` (löscht nur Einträge, deren Name dem Zeitstempel-Muster entspricht). Geprüft: `tests/keep-latest.sh`; beide Skripte gegen Attrappen für `ssh`, `rsync` und `scp` (Folgesicherung, Hardlinks, auf Live gelöschte Datei, Aufräumen, fortgesetzter Lauf, fehlender Ordner auf Live, zu kleiner Dump); `ops shop:media:backup --dry-run` gegen Live (266.580 Dateien, 20,7 GB belegt). Nicht gelaufen: eine echte Bilder-Sicherung und ein echtes Live-DB-Backup über den neuen Weg. Falle dabei: Das rsync von macOS ist openrsync; im Trockenlauf nennt es keine Zahlen, und mit `--link-dest` bricht seine Liste ab, sobald auf Live eine Datei fehlt, die es in der vorigen Sicherung gibt. Der Trockenlauf vergleicht deshalb ohne `--link-dest` gegen die vorige Sicherung und zählt die Zeilen. Der echte Lauf mit `--link-dest` ist davon nicht betroffen.
 Ein Eintrag je Änderung, neueste oben: Datum, was, warum. Längere Begründungen in den Abschnitten oben, hier nur der Verweis.
 Das Forum (Bereich `gedaechtnis`, Thread „[essmann-devops] ops-Konsole: Entscheidungen und Stand“) führt den Stand sitzungsübergreifend.
 

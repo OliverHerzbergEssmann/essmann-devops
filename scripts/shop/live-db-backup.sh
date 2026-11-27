@@ -1,19 +1,27 @@
 #!/usr/bin/env bash
 #
-# Erstellt ein retiniertes Backup der Live-Datenbank, bevor ein Live-Deploy etwas
-# an Live ändert. Anders als db-sync.sh (Prod -> Stage) und .ddev/commands/host/db-pull
-# (Prod -> ddev) wird hier NICHTS gelöscht: der Dump bleibt sowohl auf Live
-# (~/backups/ im Home-Verzeichnis, nicht /tmp) als auch lokal auf dem Mac (var/) liegen,
-# bis er manuell aufgeräumt wird.
+# Erstellt ein Backup der Live-Datenbank, bevor ein Live-Deploy etwas an Live ändert.
+# Der Dump bleibt auf Live (~/backups/ im Home-Verzeichnis, nicht /tmp) liegen, dort wird
+# nie etwas gelöscht. Eine Kopie kommt auf den Mac nach LOCAL_DIR.
+#
+# Umgebungsvariablen:
+#   LOCAL_DIR  Zielordner auf dem Mac (Vorgabe var/ im aktuellen Ordner)
+#   KEEP       wenn gesetzt: in LOCAL_DIR bleiben nur die neuesten KEEP Dumps dieses Skripts,
+#              ältere werden gelöscht. `ops` setzt LOCAL_DIR auf den zentralen Sicherungsordner
+#              und KEEP auf backup.keep aus config/environments.yaml. Ohne KEEP wird lokal nichts gelöscht.
+#
+# Der Dump enthält Kundendaten: Ordner und Datei sind nur für den eigenen Benutzer lesbar.
 #
 # Usage: ./live-db-backup.sh
 # Voraussetzung: SSH-Alias "prod" (öffentlich erreichbar, kein VPN nötig, siehe
 # .ddev/commands/host/db-pull für dieselbe Credential-Auslese-Technik).
 
 set -euo pipefail
+source "$(cd "$(dirname "$0")/.." && pwd)/lib.sh"
 
 SSH_ALIAS="prod"
 LOCAL_DIR="${LOCAL_DIR:-var}"
+KEEP="${KEEP:-}"
 
 echo "→ Erstelle retiniertes DB-Backup auf Live (kann etwas dauern)..."
 
@@ -75,12 +83,27 @@ fi
 
 echo "→ Ziehe Kopie aufs Mac ($(( ACTUAL_SIZE / 1024 / 1024 )) MB)..."
 mkdir -p "$LOCAL_DIR"
+LOCAL_DIR="$(cd "$LOCAL_DIR" && pwd)"
+LOCAL_FILE="$LOCAL_DIR/$(basename "$REMOTE_PATH")"
 scp "$SSH_ALIAS:$REMOTE_PATH" "$LOCAL_DIR/"
+chmod 600 "$LOCAL_FILE"
+
+LOCAL_SIZE=$(stat -f%z "$LOCAL_FILE" 2>/dev/null || stat -c%s "$LOCAL_FILE")
+if [ "$LOCAL_SIZE" != "$ACTUAL_SIZE" ]; then
+    echo "Fehler: Kopie auf dem Mac ist unvollständig (${LOCAL_SIZE} statt ${ACTUAL_SIZE} Bytes)."
+    exit 1
+fi
+
+if [ -n "$KEEP" ]; then
+    chmod 700 "$LOCAL_DIR"
+    echo "→ Aufräumen auf dem Mac: die neuesten $KEEP Dumps bleiben in $LOCAL_DIR"
+    keep_latest "$LOCAL_DIR" "$KEEP" 'essmann-live-backup-[0-9]{8}-[0-9]{6}\.sql\.gz'
+fi
 
 echo ""
 echo "Fertig. Backup liegt an zwei Orten:"
 echo "  - Live: $REMOTE_PATH"
-echo "  - Mac:  $LOCAL_DIR/$(basename "$REMOTE_PATH")"
+echo "  - Mac:  $LOCAL_FILE"
 echo ""
 echo "Restore im Notfall (auf Live, per ssh $SSH_ALIAS):"
 echo "  gunzip -c $REMOTE_PATH | mysql --defaults-file=<credentials-siehe-oben> <db_name>"

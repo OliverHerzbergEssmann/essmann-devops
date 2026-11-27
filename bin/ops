@@ -7,6 +7,7 @@ use Essmann\DevOps\Command\Shop\CleanupCommand;
 use Essmann\DevOps\Command\Shop\ComposerPushCommand;
 use Essmann\DevOps\Command\Shop\DbSyncCommand;
 use Essmann\DevOps\Command\Shop\DeployCommand as ShopDeployCommand;
+use Essmann\DevOps\Command\Shop\MediaBackupCommand;
 use Essmann\DevOps\Command\Shop\PluginsSyncCommand;
 use Essmann\DevOps\Command\StatusCommand;
 use Essmann\DevOps\Config\Environments;
@@ -24,6 +25,7 @@ $application->addCommands([
     new ComposerPushCommand($environments),
     new ShopDeployCommand($environments),
     new CleanupCommand($environments),
+    new MediaBackupCommand($environments),
     new EssyDeployCommand($environments),
 ]);
 $application->run();

@@ -126,8 +126,8 @@ HELP);
         }
 
         if (!$input->getOption('skip-backup')) {
-            $io->section('Live-DB-Backup (bleibt auf Live und im Shop-Repo unter var/)');
-            $rc = $runner->script($shop->environment('ddev'), 'shop/live-db-backup.sh', ['LOCAL_DIR' => $repo . '/var'], [], false);
+            $io->section(sprintf('Live-DB-Backup (bleibt auf Live, Kopie nach %s, dort die neuesten %d)', $shop->localBackupDir('db'), $shop->backupKeep));
+            $rc = $runner->script($shop->environment('ddev'), 'shop/live-db-backup.sh', ['LOCAL_DIR' => $shop->localBackupDir('db'), 'KEEP' => (string) $shop->backupKeep], [], false);
             if ($rc !== 0) {
                 return $this->failure($io, 'Live-DB-Backup fehlgeschlagen, Deploy abgebrochen.');
             }

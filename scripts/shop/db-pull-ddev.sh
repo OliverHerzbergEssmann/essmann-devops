@@ -248,8 +248,10 @@ ddev exec bin/console system:config:set core.mailerSettings.password "''" --quie
 ddev exec bin/console system:config:set core.mailerSettings.encryption "''" --quiet
 ddev exec bin/console system:config:set core.mailerSettings.disableDelivery false --json --quiet
 
-echo "→ Tracking-Tools deaktivieren (Google Analytics/Ads/Tag Manager)..."
+echo "→ Tracking-Tools und Crisp-Chat deaktivieren (Google Analytics/Ads/Tag Manager, Crisp nur auf Live)..."
 ddev exec bin/console plugin:deactivate DIScoGA4 --quiet 2>/dev/null || true
+# Crisp-Chat: Website-ID leeren, sonst legt ddev Besucher im Live-Postfach an (leer = Theme rendert nichts)
+ddev exec bin/console system:config:set Essmann.config.crispWebsiteId --json "null" --quiet
 
 echo "→ PayPal/Mollie/Amazon Pay deaktivieren (Live-Konten, echte Zahlungen; auf ddev gibt es nur Vorkasse und Rechnung)..."
 ddev exec mysql db -e "UPDATE payment_method SET active = 0 WHERE handler_identifier LIKE '%PayPal%' OR handler_identifier LIKE '%Mollie%' OR handler_identifier LIKE '%Amazon%';"

@@ -160,8 +160,10 @@ sudo -u www-data php bin/console system:config:set core.mailerSettings.password 
 sudo -u www-data php bin/console system:config:set core.mailerSettings.encryption '' --quiet
 sudo -u www-data php bin/console system:config:set core.mailerSettings.disableDelivery false --json --quiet
 
-echo "[12/18] Tracking-Tools und DooFinder-App deaktivieren (Google Analytics/Ads/Tag Manager; DooFinder nur auf Live)..."
+echo "[12/18] Tracking-Tools, Crisp-Chat und DooFinder-App deaktivieren (Google Analytics/Ads/Tag Manager; Crisp und DooFinder nur auf Live)..."
 sudo -u www-data php bin/console plugin:deactivate DIScoGA4 --quiet || true
+# Crisp-Chat: Website-ID leeren, sonst landen Besucher und Test-Chats von Stage im Live-Postfach (leer = Theme rendert nichts)
+sudo -u www-data php bin/console system:config:set Essmann.config.crispWebsiteId --json "null" --quiet
 # Stage hat die Live-Registrierung der App: aktiv schickt sie Webhooks (product.written, sales_channel.written) an DooFinder
 # und zeigt den Such-Layer des Live-Accounts. Der ShopPlugin-Schutz (LiveEnvironment) sperrt das zusaetzlich im Code.
 sudo -u www-data php bin/console app:deactivate DooFinder --quiet || true
@@ -285,7 +287,7 @@ CUSTOMER_DATA_NOTE="Ohne Kunden-/Bestell-/Anfragedaten."
 [ "$WITH_CUSTOMER_DATA" -eq 1 ] && CUSTOMER_DATA_NOTE="Inkl. Kunden-/Bestell-/Anfragedaten (--with-customer-data)."
 PAYMENT_METHODS_NOTE="PayPal, Mollie und Amazon Pay wurden deaktiviert."
 [ "$WITH_LIVE_PAYMENT_METHODS" -eq 1 ] && PAYMENT_METHODS_NOTE="PayPal, Mollie und Amazon Pay bleiben aktiv (--with-live-payment-methods, vermutlich ohne Sandbox)."
-echo "HINWEIS: $CUSTOMER_DATA_NOTE $PAYMENT_METHODS_NOTE Google Analytics/Ads/Tag Manager sind aus. Mailer zeigt auf Mailpit (Port 8025)."
+echo "HINWEIS: $CUSTOMER_DATA_NOTE $PAYMENT_METHODS_NOTE Google Analytics/Ads/Tag Manager und Crisp-Chat sind aus. Mailer zeigt auf Mailpit (Port 8025)."
 
 mkdir -p "$MARKER_DIR"
 printf 'at=%s\nby=%s\nsource=live\ncustomer_data=%s\n' "$(date '+%Y-%m-%d %H:%M')" "$(whoami)" "$WITH_CUSTOMER_DATA" > "$MARKER_DIR/last-sync"

@@ -5,11 +5,13 @@ declare(strict_types=1);
 use Essmann\DevOps\Command\Essy\DeployCommand as EssyDeployCommand;
 use Essmann\DevOps\Command\Shop\CleanupCommand;
 use Essmann\DevOps\Command\Shop\ComposerPushCommand;
+use Essmann\DevOps\Command\Shop\ComposerUpdateCommand;
 use Essmann\DevOps\Command\Shop\DbSyncCommand;
 use Essmann\DevOps\Command\Shop\DeployCommand as ShopDeployCommand;
 use Essmann\DevOps\Command\Shop\MediaBackupCommand;
 use Essmann\DevOps\Command\Shop\PluginsSyncCommand;
 use Essmann\DevOps\Command\StatusCommand;
+use Essmann\DevOps\Command\WeeklyCommand;
 use Essmann\DevOps\Config\Environments;
 use Symfony\Component\Console\Application;
 
@@ -23,9 +25,11 @@ $application->addCommands([
     new DbSyncCommand($environments),
     new PluginsSyncCommand($environments),
     new ComposerPushCommand($environments),
+    new ComposerUpdateCommand($environments),
     new ShopDeployCommand($environments),
     new CleanupCommand($environments),
     new MediaBackupCommand($environments),
     new EssyDeployCommand($environments),
+    new WeeklyCommand($environments),
 ]);
 $application->run();

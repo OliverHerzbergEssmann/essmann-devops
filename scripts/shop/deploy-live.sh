@@ -5,7 +5,8 @@
 # Setzt den manuellen Ablauf aus DEPLOYMENT.md ("Live-Deploy") Schritt für Schritt um.
 #
 # Umgebung (setzt ops): CHECKOUT, ROOT, BRANCH, URL, MARKER_DIR, GIT_SSH_COMMAND,
-#   WITH_CATEGORY_CONTENT (0/1), SMOKE_LISTING_PATH, SMOKE_PRODUCT_PATH
+#   WITH_CATEGORY_CONTENT (0/1), SMOKE_LISTING_PATH, SMOKE_PRODUCT_PATH,
+#   BACKUP_KEEP (so viele Plugin-Backups bleiben im Home stehen, leer = keins wird gelöscht)
 set -euo pipefail
 
 CHECKOUT="${CHECKOUT:-$HOME/essmann-shop-release}"
@@ -16,6 +17,7 @@ MARKER_DIR="${MARKER_DIR:-$HOME/.essmann-ops/shop}"
 WITH_CATEGORY_CONTENT="${WITH_CATEGORY_CONTENT:-0}"
 SMOKE_LISTING_PATH="${SMOKE_LISTING_PATH:-/industriewaagen/}"
 SMOKE_PRODUCT_PATH="${SMOKE_PRODUCT_PATH:-}"
+BACKUP_KEEP="${BACKUP_KEEP:-}"
 export GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-ssh -i $HOME/.ssh/id_ed25519_github_live -o IdentitiesOnly=yes}"
 PLUGINS="$ROOT/custom/plugins"
 console() { php "$ROOT/bin/console" "$@" 2> >(grep -v 'JIT is incompatible' >&2); }
@@ -66,6 +68,17 @@ step "Plugin-Ordner sichern"
 BACKUP="$HOME/plugins-backup-$(date +%F-%H%M).tar.gz"
 tar czf "$BACKUP" -C "$ROOT" custom/plugins/WebLabels custom/plugins/ShopPlugin custom/plugins/EssmannFaq
 echo "  $BACKUP"
+# Nur die neuesten BACKUP_KEEP behalten, sonst läuft das Home voll (Olli, 30.11.2026: drei reichen). Erfasst auch
+# die älteren Namen ohne Uhrzeit (plugins-backup-JJJJ-MM-TT.tar.gz aus dem Handablauf); "-" sortiert vor ".", ein
+# Name mit Uhrzeit gilt also als älter als der ohne vom selben Tag. Das ist egal, solange es mehr als ein Tag ist.
+case "$BACKUP_KEEP" in
+  '') ;;
+  *[!0-9]*|0) warn "BACKUP_KEEP muss eine Zahl ab 1 sein, war '$BACKUP_KEEP'. Keine Plugin-Backups gelöscht." ;;
+  *)
+    ls -1 "$HOME" | { grep -E '^plugins-backup-[0-9]{4}-[0-9]{2}-[0-9]{2}(-[0-9]{4})?\.tar\.gz$' || true; } | LC_ALL=C sort | head -n -"$BACKUP_KEEP" \
+      | while IFS= read -r name; do echo "  lösche altes Plugin-Backup: $name"; rm -f -- "$HOME/$name"; done
+    ;;
+esac
 
 step "Unterschiede zum laufenden Stand"
 for plugin in WebLabels ShopPlugin EssmannFaq; do

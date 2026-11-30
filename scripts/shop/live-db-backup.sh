@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
 #
 # Erstellt ein Backup der Live-Datenbank, bevor ein Live-Deploy etwas an Live ändert.
-# Der Dump bleibt auf Live (~/backups/ im Home-Verzeichnis, nicht /tmp) liegen, dort wird
-# nie etwas gelöscht. Eine Kopie kommt auf den Mac nach LOCAL_DIR.
+# Der Dump bleibt auf Live (~/backups/ im Home-Verzeichnis, nicht /tmp) liegen. Eine Kopie kommt
+# auf den Mac nach LOCAL_DIR.
 #
 # Umgebungsvariablen:
 #   LOCAL_DIR  Zielordner auf dem Mac (Vorgabe var/ im aktuellen Ordner)
-#   KEEP       wenn gesetzt: in LOCAL_DIR bleiben nur die neuesten KEEP Dumps dieses Skripts,
-#              ältere werden gelöscht. `ops` setzt LOCAL_DIR auf den zentralen Sicherungsordner
-#              und KEEP auf backup.keep aus config/environments.yaml. Ohne KEEP wird lokal nichts gelöscht.
+#   KEEP       wenn gesetzt: auf dem Mac (LOCAL_DIR) und auf Live (~/backups/) bleiben nur die neuesten
+#              KEEP Dumps dieses Skripts, ältere werden gelöscht. Auf Live erst, wenn die Kopie auf dem
+#              Mac vollständig ist. `ops` setzt LOCAL_DIR auf den zentralen Sicherungsordner und KEEP auf
+#              backup.keep aus config/environments.yaml (3). Ohne KEEP wird nirgends etwas gelöscht.
 #
 # Der Dump enthält Kundendaten: Ordner und Datei sind nur für den eigenen Benutzer lesbar.
 #
@@ -81,7 +82,7 @@ if [ "$ACTUAL_SIZE" -lt "$MIN_SIZE" ]; then
     exit 1
 fi
 
-echo "→ Ziehe Kopie aufs Mac ($(( ACTUAL_SIZE / 1024 / 1024 )) MB)..."
+echo "→ Ziehe Kopie auf den Mac ($(( ACTUAL_SIZE / 1024 / 1024 )) MB)..."
 mkdir -p "$LOCAL_DIR"
 LOCAL_DIR="$(cd "$LOCAL_DIR" && pwd)"
 LOCAL_FILE="$LOCAL_DIR/$(basename "$REMOTE_PATH")"
@@ -98,6 +99,20 @@ if [ -n "$KEEP" ]; then
     chmod 700 "$LOCAL_DIR"
     echo "→ Aufräumen auf dem Mac: die neuesten $KEEP Dumps bleiben in $LOCAL_DIR"
     keep_latest "$LOCAL_DIR" "$KEEP" 'essmann-live-backup-[0-9]{8}-[0-9]{6}\.sql\.gz'
+
+    # Auf Live ebenso, erst jetzt: Der neue Dump liegt vollständig auf dem Mac. Sonst lief ~/backups/ voll
+    # (Olli, 30.11.2026: drei reichen). Gleiche Regel wie keep_latest, lib.sh gibt es auf Live nicht.
+    echo "→ Aufräumen auf Live: die neuesten $KEEP Dumps bleiben in ~/backups/"
+    # Scheitert das Aufräumen, ist das Backup trotzdem da: nur warnen, den Deploy nicht abbrechen.
+    ssh "$SSH_ALIAS" "KEEP=$KEEP bash -s" << 'REMOTE_PRUNE' || echo "WARNUNG: Aufräumen auf Live fehlgeschlagen, das neue Backup ist trotzdem vollständig." >&2
+set -euo pipefail
+case "$KEEP" in ''|*[!0-9]*|0) echo "KEEP muss eine Zahl ab 1 sein, war '$KEEP'." >&2; exit 1 ;; esac
+cd ~/backups
+ls -1 | { grep -E '^essmann-live-backup-[0-9]{8}-[0-9]{6}\.sql\.gz$' || true; } | LC_ALL=C sort | head -n -"$KEEP" | while IFS= read -r name; do
+    echo "  lösche alte Sicherung auf Live: $name"
+    rm -f -- "$name"
+done
+REMOTE_PRUNE
 fi
 
 echo ""

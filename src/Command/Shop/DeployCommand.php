@@ -138,6 +138,7 @@ HELP);
             'WITH_CATEGORY_CONTENT' => $input->getOption('with-category-content') ? '1' : '0',
             'SMOKE_LISTING_PATH' => (string) ($shop->smoke['listing_path'] ?? '/'),
             'SMOKE_PRODUCT_PATH' => (string) ($shop->smoke['product_path'] ?? ''),
+            'BACKUP_KEEP' => (string) $shop->backupKeep,
         ];
         $rc = $runner->script($env, 'shop/deploy-live.sh', $scriptEnv, [], true);
         if ($rc === 2) {

@@ -46,7 +46,7 @@ scripts/shop/composer-push.sh  läuft auf dem Ziel (Stage, Live): composer.json/
 scripts/shop/deploy-stage.sh   läuft auf Stage: git pull + submodule, rsync der drei eigenen Plugins, composer, Migrationen, Cache-Kette, Opcache
 scripts/shop/deploy-live.sh    läuft auf Live: Ablauf aus DEPLOYMENT.md mit Plugin-Tarball, Cache-Kette, Opcache-Schleife, Smoke-Test
 scripts/shop/cleanup.sh        läuft auf dem Ziel: löscht Logs (var/log), Exporte und alten Google-Feed (files/export) älter als DAYS Tage, dann import-export:delete-expired
-scripts/shop/live-db-backup.sh läuft auf dem Mac: Dump der Live-DB, bleibt auf Live (~/backups, dort wird nie gelöscht), Kopie nach LOCAL_DIR; mit KEEP bleiben dort die neuesten KEEP
+scripts/shop/live-db-backup.sh läuft auf dem Mac: Dump der Live-DB, bleibt auf Live (~/backups), Kopie nach LOCAL_DIR; mit KEEP bleiben auf dem Mac und (nach vollständiger Kopie) auf Live die neuesten KEEP
 scripts/shop/media-backup.sh   läuft auf dem Mac: Bilder von Live (public/media, public/thumbnail) als Sicherung mit Hardlinks in den zentralen Ordner, liest auf Live nur
 scripts/lib.sh                 Helfer für lokale Skripte, darunter keep_latest (Aufräumen alter Sicherungen)
 tests/keep-latest.sh           prüft keep_latest in einem Wegwerf-Ordner (bash tests/keep-latest.sh)
@@ -89,6 +89,7 @@ kommen teils per Composer (B2B, webla_zusatzoptionen, Frosh), teils als Ordner u
 
 ## Entscheidungen
 
+- **30.11.2026, Olli:** Auch auf Live die Sicherungen aufräumen, drei reichen, sonst läuft der Platz voll. Umgesetzt mit `backup.keep` (3) für die DB-Dumps in `~/backups/` (`live-db-backup.sh`, nach vollständiger Kopie auf den Mac) und die Plugin-Backups `~/plugins-backup-*.tar.gz` (`deploy-live.sh`, `BACKUP_KEEP`). Fehlschlag beim Aufräumen bricht nichts ab.
 - **26.11.2026, Olli:** Ein zentraler Sicherungsordner auf dem Mac, der die letzten 3 Kopien behält, auch für die DB-Backups des Live-Deploys. Dazu ein Befehl, der einmal alle Bilder von Live auf den Mac sichert. Die Bilder werden nicht bei jedem Deploy mitgezogen, sie bleiben bis auf Weiteres nur auf Live. Umgesetzt als `~/Backups/essmann-shop` mit `db/` und `media/` (Ort und Anzahl in `config/environments.yaml`, `backup`). Ort und Hardlink-Verfahren sind Vorschlag von Claude, von Olli noch nicht bestätigt.
 - **18.11.2026, Olli:** Core-Updates laufen in der Reihenfolge ddev, Stage, Live (Auftrag: „Update auf 6.6.10.32 auf ddev und Stage durchführen und für Live vorbereiten“). Dafür gibt es `shop:composer:push`, das den `composer.lock` aus dem Shop-Repo einspielt. Die Entscheidung vom 19.10. bleibt für alles, was direkt auf Live aktualisiert wird (Plugins): das holt weiter `shop:plugins:sync` von Live. Annahme, von Olli noch nicht bestätigt: Das gilt ab jetzt für jedes Core-Update, nicht nur für dieses.
 - **02.11.2026, Olli (mehrfach gesagt):** Auf ddev und Stage gibt es immer nur Vorkasse und Rechnung. PayPal, Mollie und Amazon Pay sind Live-Konten mit echten Zahlungen und bleiben beim Testen aus. Beide DB-Skripte deaktivieren sie nach jedem Sync; nur Stage hat die Ausnahme `--with-live-payment-methods`, ddev hat keine.

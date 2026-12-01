@@ -33,6 +33,7 @@ config/environments.yaml       Anwendungen, Umgebungen, Pfade, Benutzer, Smoke-T
 src/Config/                    Environments (YAML-Loader), App, Environment
 src/Shell/Runner.php           local(), capture(), on(), script(), scriptCapture(); SSH-Aufbau, ~ wird über $HOME aufgelöst
 src/Shell/Markers.php          Marker lesen und parsen
+src/Shell/BranchPromotion.php  origin/<von> nach <Branch> bringen: Fast-Forward-Push, sonst Merge im eigenen Worktree (shop:deploy)
 src/Status/Collector.php       sammelt Probe, HTTP-Prüfung und Git-Abstände je Umgebung
 src/Command/OpsCommand.php     Basis: Runner, scriptEnv() (ROOT, PHP, BRANCH, URL, MARKER_DIR, CHECKOUT, GIT_SSH_COMMAND)
 src/Command/StatusCommand.php  ops status
@@ -50,6 +51,7 @@ scripts/shop/live-db-backup.sh läuft auf dem Mac: Dump der Live-DB, bleibt auf 
 scripts/shop/media-backup.sh   läuft auf dem Mac: Bilder von Live (public/media, public/thumbnail) als Sicherung mit Hardlinks in den zentralen Ordner, liest auf Live nur
 scripts/lib.sh                 Helfer für lokale Skripte, darunter keep_latest (Aufräumen alter Sicherungen)
 tests/keep-latest.sh           prüft keep_latest in einem Wegwerf-Ordner (bash tests/keep-latest.sh)
+tests/branch-promotion.php     prüft BranchPromotion gegen Wegwerf-Repos (php tests/branch-promotion.php)
 scripts/essy/probe.sh          liest Zustand von ESSY
 scripts/essy/deploy-prod.sh    läuft auf dem Server: Dateien, composer --no-dev, alten Cache leeren, Umgebungsprüfung, Sicherung, Migrationen, Assets, Cache, Web-Test
 server/stage/nginx/            Kopie des Shop-vhosts von Stage (shopware.conf) mit README: Abgleich und Einspielen von Hand, kein ops-Befehl rollt sie aus
@@ -116,6 +118,8 @@ ein nicht leerer Wert in `.env.local` gewinnt dagegen immer. Shop: `.env.local` 
 `ops`: keine Geheimnisse; sollte das nötig werden, `sops` mit `age`, Schlüssel nur auf dem Mac.
 
 ## Gedächtnis
+
+- **01.12.2026:** `shop:deploy stage` nimmt `origin/main` statt des lokalen `main` (neue Klasse `Shell/BranchPromotion`, auch für `stage -> release` im Live-Zweig). Commits, die nur im lokalen `main` liegen, gehen nicht mit und werden als Hinweis angezeigt. Kein Fast-Forward möglich: Merge in einem eigenen Worktree unter `sys_get_temp_dir()`, Merge-Text `merge: <von> into <Branch>`; der Arbeitsbaum des Shop-Repos wird nie mehr ausgecheckt (vorher: `git checkout stage|release` dort, scheiterte an offenen Änderungen). Anlass: Am 01.12. hatte Ollis lokales `main` zwei ungepushte Commits und lag sechs Commits hinter origin; `ops` hätte den falschen Stand nach stage gebracht, gelöst von Hand mit `--skip-merge`. Auf Wunsch von Olli. Geprüft mit `php tests/branch-promotion.php` (19 Prüfungen: Fast-Forward, Merge, Konflikt, Arbeitsbaum unberührt) und lesend gegen das echte Shop-Repo; ein echter Deploy damit steht noch aus.
 
 - **27.11.2026 (zweiter Eintrag):** Der nginx-vhost des Shops auf Stage liegt jetzt als Kopie im Repo (`server/stage/nginx/shopware.conf`, dazu `README.md` mit Abgleich und Einspielen). Anlass: Bilder und PDFs, die das PIM nach Stage hochlud, kamen mit 404, obwohl Shopware sie angenommen hatte und sie auf der Platte lagen. Der vhost reichte `/media/` und `/thumbnail/` immer an Live weiter, und Live kennt diese Dateien nicht. Seit 27.11. gilt erst lokal, dann Live (`try_files $uri @live_files`), wie im ddev-Shop (`essmann-shop/.ddev/nginx/media-proxy.conf`). Vom User mit sudo eingespielt, danach geprüft: zwei neue Bilder, ein Thumbnail und drei PDFs von Stage sowie ein altes Bild und ein Thumbnail von Live kommen an, eine erfundene Adresse gibt 404. Die Datei gehört auf Stage root und wird von Hand eingespielt, sudo verlangt dort ein Passwort; die Kopie im Repo ist byte-gleich mit dem Server (Abgleich per `diff`, siehe README). Die Sicherung `shopware.bak-2026-11-27` auf Stage enthält versehentlich schon den neuen Stand, der Stand davor liegt dort unter `~/nginx-shopware.orig-vor-2026-11-27`. Der vhost von ESSY (`kern-poc`) liegt nicht im Repo.
 - **27.11.2026:** Erste echte Bilder-Sicherung gelaufen: 266.580 Dateien, 20,7 GB, 53 gleichmäßig verteilte Dateien per MD5 gegen Live geprüft, alle gleich; Dateizahl auf dem Mac und auf Live identisch. Der Lauf brauchte zwei Anläufe: Der Live-Server trennte beim Laden der Thumbnails mehrfach die Verbindung („Timeout, server not responding“, „closed by remote host“, rsync-Code 255). `media-backup.sh` hat deshalb `ServerAliveInterval` und startet rsync bei Verbindungsfehlern (10, 12, 30, 35, 255) bis zu `MAX_TRIES` (5) Mal neu; es setzt in `.partial` fort. Dauer des zweiten Laufs rund 25 Minuten bei etwa 5 MB/s, vier Abbrüche abgefangen. Die Sicherung belegt auf dem Mac 20 GB, Platte danach 159 GB frei. Beim Prüfen per `ssh` in einer `while read`-Schleife immer `ssh -n` nehmen, sonst verschluckt ssh die restliche Liste von stdin.

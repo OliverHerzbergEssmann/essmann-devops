@@ -4,6 +4,7 @@ namespace Essmann\DevOps\Command\Shop;
 
 use Essmann\DevOps\Command\OpsCommand;
 use Essmann\DevOps\Config\App;
+use Essmann\DevOps\Shell\BranchPromotion;
 use Essmann\DevOps\Shell\Runner;
 use Essmann\DevOps\Shell\ShellException;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -28,12 +29,15 @@ final class DeployCommand extends OpsCommand
             ->addOption('skip-backup', null, InputOption::VALUE_NONE, 'Nur live: kein Live-DB-Backup vorab (nicht empfohlen)')
             ->addOption('with-category-content', null, InputOption::VALUE_NONE, 'Nur live: Kategorie-Inhalte und FAQ neu importieren (DEPLOYMENT.md Schritt 9)')
             ->setHelp(<<<'HELP'
-stage: merged main nach stage, pusht, und führt auf dem Stage-Server den Deploy aus (Plugins per rsync
-       inkl. EssmannFaq-Submodule, composer install, Migrationen, Scheduled Tasks, Cache-Kette, Opcache). Keine e2e-Tests.
+stage: bringt origin/main nach stage und führt auf dem Stage-Server den Deploy aus (Plugins per rsync inkl.
+       EssmannFaq-Submodule, composer install, Migrationen, Scheduled Tasks, Cache-Kette, Opcache). Keine e2e-Tests.
+       Quelle ist origin/main, nicht das lokale main: nur lokal vorhandene Commits gehen nicht mit und werden angezeigt.
 live:  zeigt, welche Commits live gehen (origin/release..origin/stage), prüft die ShopPlugin-Version gegen den
-       CHANGELOG, fragt nach, setzt release auf stage und pusht (der pre-push-Hook fragt noch einmal mit "yes"),
+       CHANGELOG, fragt nach, bringt origin/stage nach release (der pre-push-Hook fragt noch einmal mit "yes"),
        zieht das Live-DB-Backup und führt auf Live den Ablauf aus DEPLOYMENT.md aus, mit Plugin-Backup,
        Cache-Kette, Opcache-Reset und Smoke-Test. Die volle e2e-Suite gegen Stage ist vorher Handarbeit.
+Beide bringen den Branch per Fast-Forward-Push weiter; geht das nicht, läuft der Merge in einem eigenen Worktree.
+Der Arbeitsbaum des Shop-Repos wird nie ausgecheckt, offene Änderungen dort stören nicht.
 
   ops shop:deploy stage
   ops shop:deploy live
@@ -64,14 +68,19 @@ HELP);
 
         if (!$skipMerge) {
             $runner->capture('git fetch origin --quiet', $repo);
-            $pending = trim($runner->capture('git log --no-merges --oneline origin/stage..main', $repo));
+            $promotion = new BranchPromotion($runner, $repo);
+            $pending = $promotion->pending('origin/main', 'stage');
             if ($pending === '') {
-                $io->text('main hat nichts, was nicht schon auf stage ist.');
+                $io->text('origin/main hat nichts, was nicht schon auf stage ist.');
             } else {
-                $io->section('Geht neu auf Stage (main, noch nicht in origin/stage)');
+                $io->section('Geht neu auf Stage (origin/main, noch nicht in origin/stage)');
                 $io->writeln($pending);
             }
-            if ($this->mergeAndPush($io, $runner, $repo, 'main', 'stage') !== 0) {
+            $localOnly = $promotion->localOnly('main');
+            if ($localOnly !== '') {
+                $io->note("Nicht dabei, weil nur im lokalen main (nicht gepusht):\n" . $localOnly);
+            }
+            if ($promotion->behindCount('origin/main', 'stage') > 0 && $promotion->promote($io, 'origin/main', 'stage') !== 0) {
                 return Command::FAILURE;
             }
         }
@@ -118,7 +127,8 @@ HELP);
 
                 return Command::SUCCESS;
             }
-            if ($pending !== '' && $this->mergeAndPush($io, $runner, $repo, 'origin/stage', 'release') !== 0) {
+            $promotion = new BranchPromotion($runner, $repo);
+            if ($promotion->behindCount('origin/stage', 'release') > 0 && $promotion->promote($io, 'origin/stage', 'release') !== 0) {
                 return Command::FAILURE;
             }
         } elseif (!$io->confirm('Ohne Merge: den Stand von origin/release jetzt auf Live deployen?', false)) {
@@ -152,46 +162,6 @@ HELP);
         $io->success('Live deployt. Smoke-Test im Browser: Startseite, PDP (2 ld+json), Listing, Checkout bis Zahlart.');
 
         return Command::SUCCESS;
-    }
-
-    /**
-     * $from nach $to mergen und pushen, ohne den Arbeitsbaum anzufassen, wenn es ein Fast-Forward ist.
-     * Sonst klassisch: sauberer Baum, checkout, merge, push, zurück.
-     */
-    private function mergeAndPush(SymfonyStyle $io, Runner $runner, string $repo, string $from, string $to): int
-    {
-        $current = trim($runner->capture('git branch --show-current', $repo));
-        $isAncestor = $runner->tryCapture(sprintf('git merge-base --is-ancestor origin/%s %s && echo yes', $to, $from), $repo);
-        if ($current !== $to && trim((string) $isAncestor) === 'yes') {
-            $io->text(sprintf('%s -> %s ist ein Fast-Forward, kein Checkout nötig.', $from, $to));
-            $rc = $runner->local(sprintf('git push origin %s:refs/heads/%s', $from, $to), $repo, [], true);
-            if ($rc === 0) {
-                $runner->tryCapture(sprintf('git branch -f %s origin/%s', $to, $to), $repo);
-            }
-
-            return $rc === 0 ? 0 : $this->failure($io, 'Push abgebrochen oder fehlgeschlagen.');
-        }
-
-        if (trim($runner->capture('git status --porcelain', $repo)) !== '') {
-            return $this->failure($io, 'Arbeitsbaum im Shop-Repo ist nicht sauber und der Merge braucht einen Checkout: erst committen oder stashen.');
-        }
-        $steps = [
-            sprintf('git checkout %s', $to),
-            sprintf('git merge %s --no-edit', $from),
-            sprintf('git push origin %s', $to),
-        ];
-        foreach ($steps as $step) {
-            if ($runner->local($step, $repo, [], true) !== 0) {
-                $runner->local(sprintf('git checkout %s', $current), $repo);
-
-                return $this->failure($io, 'Fehlgeschlagen: ' . $step);
-            }
-        }
-        if ($current !== '' && $current !== $to) {
-            $runner->local(sprintf('git checkout %s', $current), $repo);
-        }
-
-        return 0;
     }
 
     /** Version aus custom/plugins/ShopPlugin/composer.json auf $ref, geprüft gegen die Kopfzeile des CHANGELOG. */

@@ -9,6 +9,7 @@ use Essmann\DevOps\Command\Shop\ComposerUpdateCommand;
 use Essmann\DevOps\Command\Shop\DbSyncCommand;
 use Essmann\DevOps\Command\Shop\DeployCommand as ShopDeployCommand;
 use Essmann\DevOps\Command\Shop\MediaBackupCommand;
+use Essmann\DevOps\Command\Shop\PaymentsSandboxCommand;
 use Essmann\DevOps\Command\Shop\PluginsSyncCommand;
 use Essmann\DevOps\Command\StatusCommand;
 use Essmann\DevOps\Command\WeeklyCommand;
@@ -29,6 +30,7 @@ $application->addCommands([
     new ShopDeployCommand($environments),
     new CleanupCommand($environments),
     new MediaBackupCommand($environments),
+    new PaymentsSandboxCommand($environments),
     new EssyDeployCommand($environments),
     new WeeklyCommand($environments),
 ]);

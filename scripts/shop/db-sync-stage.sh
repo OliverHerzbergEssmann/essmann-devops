@@ -4,7 +4,7 @@
 # das diese Datei bei jedem Aufruf hochlädt. Nichts mehr nach /usr/local/bin kopieren.
 #
 # Standardmäßig ohne Kunden-/Bestell-/Anfragedaten; --with-customer-data übernimmt alles (Support-Fälle).
-# PayPal/Mollie/Amazon Pay werden deaktiviert (Stage hat keine Sandboxen); --with-live-payment-methods lässt sie an.
+# PayPal/Mollie/Amazon Pay werden deaktiviert; danach schaltet `ops shop:payments:sandbox stage` sie im Sandbox-/Testmodus ein.
 # Danach gilt immer: Captcha aus, URLs umgeschrieben, admin/shopware vorhanden, kein Tracking, Mailer auf Mailpit.
 # Die API-Integrationen von Stage (PIM, ESSY usw.) behalten ihre Schlüssel.
 #
@@ -15,18 +15,14 @@ set -e
 trap 'rm -f "$DUMP_FILE" "$CLEAN_FILE" "$INTEGRATION_BACKUP"' EXIT
 
 WITH_CUSTOMER_DATA=0
-WITH_LIVE_PAYMENT_METHODS=0
 for arg in "$@"; do
     case "$arg" in
         --with-customer-data)
             WITH_CUSTOMER_DATA=1
             ;;
-        --with-live-payment-methods)
-            WITH_LIVE_PAYMENT_METHODS=1
-            ;;
         *)
             echo "Unbekannter Parameter: $arg" >&2
-            echo "Usage: db-sync [--with-customer-data] [--with-live-payment-methods]" >&2
+            echo "Usage: db-sync [--with-customer-data]" >&2
             exit 1
             ;;
     esac
@@ -128,13 +124,9 @@ UPDATE system_config SET configuration_value = REPLACE(configuration_value, '$PR
 UPDATE seo_url SET is_modified = 0;
 SQLEOF
 
-if [ "$WITH_LIVE_PAYMENT_METHODS" -eq 0 ]; then
-  echo "[8/18] PayPal/Mollie/Amazon Pay deaktivieren (verhindert eine versehentliche echte Zahlung - mit --with-live-payment-methods aktiv lassen)..."
-  mysql -h "$STAGE_DB_HOST" -u "$STAGE_DB_USER" -p"$STAGE_DB_PASS" "$STAGE_DB_NAME" \
-    -e "UPDATE payment_method SET active = 0 WHERE handler_identifier LIKE '%PayPal%' OR handler_identifier LIKE '%Mollie%' OR handler_identifier LIKE '%Amazon%';"
-else
-  echo "[8/18] PayPal/Mollie/Amazon Pay bleiben aktiv (--with-live-payment-methods) - vermutlich ohne Sandbox, siehe DEPLOYMENT.md..."
-fi
+echo "[8/18] PayPal/Mollie/Amazon Pay deaktivieren (Live-Zugänge; die Sandbox schaltet danach shop:payments:sandbox ein)..."
+mysql -h "$STAGE_DB_HOST" -u "$STAGE_DB_USER" -p"$STAGE_DB_PASS" "$STAGE_DB_NAME" \
+  -e "UPDATE payment_method SET active = 0 WHERE handler_identifier LIKE '%PayPal%' OR handler_identifier LIKE '%Mollie%' OR handler_identifier LIKE '%Amazon%';"
 
 echo "[9/18] Migrationen ausfuehren..."
 cd $STAGE_SHOPWARE
@@ -285,8 +277,7 @@ echo ""
 echo "DONE: DB-Sync fertig!"
 CUSTOMER_DATA_NOTE="Ohne Kunden-/Bestell-/Anfragedaten."
 [ "$WITH_CUSTOMER_DATA" -eq 1 ] && CUSTOMER_DATA_NOTE="Inkl. Kunden-/Bestell-/Anfragedaten (--with-customer-data)."
-PAYMENT_METHODS_NOTE="PayPal, Mollie und Amazon Pay wurden deaktiviert."
-[ "$WITH_LIVE_PAYMENT_METHODS" -eq 1 ] && PAYMENT_METHODS_NOTE="PayPal, Mollie und Amazon Pay bleiben aktiv (--with-live-payment-methods, vermutlich ohne Sandbox)."
+PAYMENT_METHODS_NOTE="PayPal, Mollie und Amazon Pay wurden deaktiviert (ops schaltet sie danach im Sandbox-Modus ein)."
 echo "HINWEIS: $CUSTOMER_DATA_NOTE $PAYMENT_METHODS_NOTE Google Analytics/Ads/Tag Manager und Crisp-Chat sind aus. Mailer zeigt auf Mailpit (Port 8025)."
 
 mkdir -p "$MARKER_DIR"

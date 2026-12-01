@@ -9,7 +9,8 @@
 # deaktiviert, damit nie ein Live-Zugang auf Stage zahlbar ist.
 #
 # Die Zugänge kommen mit dem Live-Dump: PayPal clientIdSandbox/clientSecretSandbox, Mollie testApiKey,
-# Amazon Pay derselbe Schlüssel mit sandbox=true.
+# Amazon Pay derselbe Schlüssel mit sandbox=true. Für PayPal gilt stattdessen die eigene Sandbox-App aus
+# ~/.essmann-ops/paypal-sandbox.env, wenn die Datei auf dem Stage-Server liegt.
 #
 # Umgebung (setzt ops): ROOT, PHP (als www-data), URL, METHODS (technical_names, durch Leerzeichen getrennt)
 set -euo pipefail
@@ -19,6 +20,10 @@ PHP="${PHP:-sudo -u www-data php}"
 URL="${URL:-}"
 METHODS="${METHODS:-}"
 FLAGS="SwagPayPal.settings.sandbox MolliePayments.config.testMode SwagAmazonPay.settings.sandbox"
+# Eigene PayPal-Sandbox-App (optional, nur auf dem Stage-Server, Rechte 600):
+#   PAYPAL_SANDBOX_CLIENT_ID=…
+#   PAYPAL_SANDBOX_CLIENT_SECRET=…
+PAYPAL_SANDBOX_FILE="$HOME/.essmann-ops/paypal-sandbox.env"
 
 if [ -t 1 ]; then C_STEP=$'\033[1;34m'; C_OK=$'\033[1;32m'; C_END=$'\033[0m'; else C_STEP=''; C_OK=''; C_END=''; fi
 step() { printf '\n%s==> %s%s\n' "$C_STEP" "$1" "$C_END"; }
@@ -64,6 +69,51 @@ PHP
     note "$key = true (Verkaufskanal $sc)"
   done
 done
+
+step "PayPal-Sandbox-Zugang aus $PAYPAL_SANDBOX_FILE"
+# Der Live-Dump bringt die Sandbox-App mit, die damals jemand anderes angelegt hat. Liegt die Datei vor, gilt
+# stattdessen die eigene App. Die Werte gehen per stdin in PHP (nicht in die Prozessliste) und werden vor dem
+# Schreiben bei PayPal geprüft; ungültige bleiben ungeschrieben, dann gilt weiter der Stand aus dem Dump.
+pp_ok=0
+if [ -r "$PAYPAL_SANDBOX_FILE" ]; then
+  pp_id=$(sed -n 's/^PAYPAL_SANDBOX_CLIENT_ID=//p' "$PAYPAL_SANDBOX_FILE" | tr -d '[:space:]')
+  pp_secret=$(sed -n 's/^PAYPAL_SANDBOX_CLIENT_SECRET=//p' "$PAYPAL_SANDBOX_FILE" | tr -d '[:space:]')
+  pp_ok=1
+  case "$pp_id$pp_secret" in
+    *[!A-Za-z0-9_-]*) note "WARNUNG: $PAYPAL_SANDBOX_FILE enthält unerwartete Zeichen, es bleibt die Sandbox-App aus dem Live-Dump"; pp_ok=0 ;;
+  esac
+  if [ -z "$pp_id" ] || [ -z "$pp_secret" ]; then
+    note "WARNUNG: PAYPAL_SANDBOX_CLIENT_ID oder PAYPAL_SANDBOX_CLIENT_SECRET ist leer, es bleibt die Sandbox-App aus dem Live-Dump"
+    pp_ok=0
+  fi
+fi
+if [ "$pp_ok" -eq 1 ]; then
+  db_php <<PHP
+$PHP_HEAD
+\$id = "$pp_id"; \$secret = "$pp_secret";
+\$c = curl_init("https://api-m.sandbox.paypal.com/v1/oauth2/token");
+curl_setopt_array(\$c, [CURLOPT_RETURNTRANSFER => true, CURLOPT_POST => true, CURLOPT_POSTFIELDS => "grant_type=client_credentials", CURLOPT_USERPWD => \$id . ":" . \$secret, CURLOPT_TIMEOUT => 20]);
+curl_exec(\$c);
+\$code = curl_getinfo(\$c, CURLINFO_HTTP_CODE);
+if (\$code !== 200) {
+    echo "    WARNUNG: PayPal lehnt den Zugang ab (HTTP \$code), es bleibt die Sandbox-App aus dem Live-Dump\n";
+    exit(0);
+}
+foreach (["SwagPayPal.settings.clientIdSandbox" => \$id, "SwagPayPal.settings.clientSecretSandbox" => \$secret] as \$key => \$value) {
+    \$json = json_encode(["_value" => \$value]);
+    \$n = \$db->executeStatement("UPDATE system_config SET configuration_value = ?, updated_at = NOW(3) WHERE configuration_key = ? AND sales_channel_id IS NULL", [\$json, \$key]);
+    if (\$n === 0) {
+        \$db->executeStatement("INSERT INTO system_config (id, configuration_key, configuration_value, sales_channel_id, created_at) VALUES (?, ?, ?, NULL, NOW(3))", [random_bytes(16), \$key, \$json]);
+    }
+}
+// Verkaufskanal-Überschreibungen würden die eigene App verdecken
+\$db->executeStatement("DELETE FROM system_config WHERE configuration_key IN ('SwagPayPal.settings.clientIdSandbox', 'SwagPayPal.settings.clientSecretSandbox', 'SwagPayPal.settings.merchantPayerIdSandbox') AND sales_channel_id IS NOT NULL");
+echo "    eigene Sandbox-App eingetragen (Client-ID " . substr(\$id, 0, 8) . "…), bei PayPal geprüft\n";
+PHP
+elif [ ! -r "$PAYPAL_SANDBOX_FILE" ]; then
+  note "keine Datei, es bleibt die Sandbox-App aus dem Live-Dump"
+fi
+unset pp_id pp_secret
 
 step "Prüfen, ob jeder Schalter überall auf true steht"
 # shellcheck disable=SC2086

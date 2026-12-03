@@ -18,6 +18,9 @@ use Symfony\Component\Console\Application;
 
 require dirname(__DIR__) . '/vendor/autoload.php';
 
+// Marker schreiben die Skripte mit `date` in Ortszeit; PHP auf dem Mac steht ohne php.ini auf UTC
+date_default_timezone_set('Europe/Berlin');
+
 $environments = Environments::load(dirname(__DIR__) . '/config/environments.yaml');
 
 $application = new Application('ops', '0.1.0');

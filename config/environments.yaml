@@ -56,6 +56,10 @@ shop:
 essy:
   label: ESSY
   repo: ~/code/kern-poc
+  # Sicherungsordner auf dem Mac: kern/ (alles von KERNs SFTP-Server, `ops essy:kern:backup`). keep gilt hier nicht,
+  # alte KERN-Sicherungen löscht ops nicht.
+  backup:
+    dir: ~/Backups/essy
   environments:
     dev:
       kind: local

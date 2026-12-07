@@ -32,6 +32,8 @@ Keine Zugangsdaten in diesem Repo: Datenbank-Zugänge liest jedes Skript auf dem
 | `ops shop:media:backup` | Sichert alle Bilder von Live (`public/media` mit Originalen und PDFs, `public/thumbnail`) auf den Mac nach `~/Backups/essmann-shop/media/<Zeitstempel>/`. Auf Live nur lesend. Unverändertes wird als Hardlink auf die vorige Sicherung gelegt, die neuesten 3 Sicherungen bleiben, ein abgebrochener Lauf wird fortgesetzt. Läuft nur auf Zuruf, kein Deploy ruft es auf. `--dry-run`, `--no-thumbnails`, `--keep` |
 | `ops shop:payments:sandbox stage` | Stellt PayPal (Sandbox), Mollie (Testmodus) und Amazon Pay (Sandbox) auf Stage um, global und je Verkaufskanal, prüft das und schaltet erst dann dieselben Zahlarten ein wie auf Live (auf Live nur lesend). Fällt die Prüfung durch, sind alle drei aus. Danach die Cache-Kette. Die Zugänge kommen mit dem Live-Dump; für PayPal gilt stattdessen die eigene Sandbox-App aus `~/.essmann-ops/paypal-sandbox.env` auf dem Stage-Server (`PAYPAL_SANDBOX_CLIENT_ID=`, `PAYPAL_SANDBOX_CLIENT_SECRET=`, Rechte 600), wenn PayPal sie annimmt. |
 | `ops essy:deploy` | origin/main auf den Server: Dateien kopieren, `composer install --no-dev`, alten Cache leeren, Konfiguration prüfen, DB sichern, Migrationen, Assets, Cache, Web-Test auf `/login`. `--force` |
+| `ops essy:kern:sftp [ordner]` | Anmeldung an KERNs SFTP-Server ohne Eingabe: Host, Port, Benutzer, Passwort und Fingerabdruck aus `ESSY_KERN_SFTP_*` in `kern-poc/.env.local` auf dem Mac. Das Passwort geht über `SSH_ASKPASS` an ssh, nie in die Befehlszeile; angemeldet wird nur, wenn der Server-Schlüssel zu `ESSY_KERN_SFTP_HOST_KEY` passt; eigene SSH-Schlüssel werden KERN nicht angeboten. `ordner` = Startordner (zum Beispiel `IN`). Auf KERNs Server nichts löschen oder verschieben. `--env-file` |
+| `ops essy:kern:backup` | Sichert alles, was der ESSY-Benutzer auf KERNs SFTP-Server sieht (rekursiv, mit Zeitstempeln), nach `~/Backups/essy/kern/<Zeitstempel>/`. Auf KERNs Server nur lesend, Zugang wie `essy:kern:sftp`. Alte Sicherungen bleiben stehen. `--env-file` |
 
 Jeder Deploy und Sync schreibt eine Marker-Datei (`~/.essmann-ops/<app>/last-deploy`, `last-sync`, `last-plugins`, `last-composer`)
 im Home des Deploy-Benutzers auf dem jeweiligen System. `ops status` liest sie. Umgebungen, Pfade und Benutzer
@@ -45,6 +47,12 @@ Zentraler Ordner: `~/Backups/essmann-shop` (`backup.dir` in `config/environments
 |---|---|---|---|
 | `db/` | `essmann-live-backup-<Zeitstempel>.sql.gz`, Dump der Live-Datenbank mit Kundendaten | `ops shop:deploy live`, `ops shop:composer:push live` | die neuesten 3 (`backup.keep`) |
 | `media/` | `<Zeitstempel>/media` und `<Zeitstempel>/thumbnail`, vollständige Kopie der Bilder von Live | `ops shop:media:backup`, nur auf Zuruf | die neuesten 3 |
+
+Für ESSY gibt es `~/Backups/essy` (`backup.dir` bei `essy`), ebenfalls nur für den eigenen Benutzer lesbar:
+
+| Unterordner | Inhalt | Entsteht durch | Es bleiben |
+|---|---|---|---|
+| `kern/` | `<Zeitstempel>/`, vollständige Kopie von KERNs SFTP-Server (unsere Bestelldateien, KERNs Antworten), mit Bestell- und Kundendaten | `ops essy:kern:backup`, nur auf Zuruf | alle, ops löscht hier nichts |
 
 Auf Live bleiben seit 30.11.2026 ebenfalls nur die neuesten 3 (`backup.keep`): die DB-Dumps in `~/backups/` (erst
 gelöscht, wenn die neue Kopie vollständig auf dem Mac liegt) und die Plugin-Backups `~/plugins-backup-*.tar.gz` des

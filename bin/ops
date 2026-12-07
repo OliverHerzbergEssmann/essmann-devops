@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 use Essmann\DevOps\Command\Essy\DeployCommand as EssyDeployCommand;
+use Essmann\DevOps\Command\Essy\KernBackupCommand;
+use Essmann\DevOps\Command\Essy\KernSftpCommand;
 use Essmann\DevOps\Command\Shop\CleanupCommand;
 use Essmann\DevOps\Command\Shop\ComposerPushCommand;
 use Essmann\DevOps\Command\Shop\ComposerUpdateCommand;
@@ -35,6 +37,8 @@ $application->addCommands([
     new MediaBackupCommand($environments),
     new PaymentsSandboxCommand($environments),
     new EssyDeployCommand($environments),
+    new KernSftpCommand($environments),
+    new KernBackupCommand($environments),
     new WeeklyCommand($environments),
 ]);
 $application->run();

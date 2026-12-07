@@ -38,7 +38,7 @@ src/Status/Collector.php       sammelt Probe, HTTP-Prüfung und Git-Abstände je
 src/Command/OpsCommand.php     Basis: Runner, scriptEnv() (ROOT, PHP, BRANCH, URL, MARKER_DIR, CHECKOUT, GIT_SSH_COMMAND)
 src/Command/StatusCommand.php  ops status
 src/Command/Shop/              DbSyncCommand, PluginsSyncCommand, ComposerPushCommand, DeployCommand (stage und live), CleanupCommand, MediaBackupCommand
-src/Command/Essy/              DeployCommand
+src/Command/Essy/              DeployCommand, KernSftpCommand, KernBackupCommand
 scripts/shop/probe.sh          liest Zustand (key=value), ändert nichts
 scripts/shop/db-sync-stage.sh  läuft auf Stage; Inhalt = das frühere db-sync.sh des Shop-Repos
 scripts/shop/db-pull-ddev.sh   läuft auf dem Mac; Inhalt = das frühere .ddev/commands/host/db-pull
@@ -54,6 +54,8 @@ tests/keep-latest.sh           prüft keep_latest in einem Wegwerf-Ordner (bash 
 tests/branch-promotion.php     prüft BranchPromotion gegen Wegwerf-Repos (php tests/branch-promotion.php)
 scripts/essy/probe.sh          liest Zustand von ESSY
 scripts/essy/deploy-prod.sh    läuft auf dem Server: Dateien, composer --no-dev, alten Cache leeren, Umgebungsprüfung, Sicherung, Migrationen, Assets, Cache, Web-Test
+scripts/essy/kern-sftp.sh      läuft auf dem Mac: KERNs SFTP-Server, login (interaktiv) oder backup (alles nach ~/Backups/essy/kern); Passwort über SSH_ASKPASS, Server-Schlüssel gegen ESSY_KERN_SFTP_HOST_KEY
+src/Config/KernSftpAccess.php  liest ESSY_KERN_SFTP_* aus kern-poc/.env.local (essy:kern:sftp, essy:kern:backup); Fehler nennen nur Namen, nie Werte
 server/stage/nginx/            Kopie des Shop-vhosts von Stage (shopware.conf) mit README: Abgleich und Einspielen von Hand, kein ops-Befehl rollt sie aus
 ```
 
@@ -121,6 +123,7 @@ ein nicht leerer Wert in `.env.local` gewinnt dagegen immer. Shop: `.env.local` 
 
 ## Gedächtnis
 
+- **07.12.2026:** `essy:kern:sftp` und `essy:kern:backup` (Auftrag Olli: Login bei KERNs SFTP ohne Eingabe, lokale Sicherung der Dateien dort). Der Zugang kommt aus `kern-poc/.env.local` (`ESSY_KERN_SFTP_*`), ops hält weiter keine Geheimnisse. Das Passwort geht über `SSH_ASKPASS` mit `SSH_ASKPASS_REQUIRE=force` (kein `sshpass`) aus einer 600-Datei im Wegwerf-Ordner. Die known_hosts wird bei jedem Lauf per `ssh-keyscan` neu gebaut und enthält nur Schlüssel mit erlaubtem Fingerabdruck. Falle: `sftp -b` setzt `BatchMode=yes` und damit kein Passwort; `-o BatchMode=no` muss vor `-b` stehen (bei ssh gewinnt der erste Wert). Geprüft gegen einen Wegwerf-SFTP-Server (paramiko, erfundener Benutzer, nicht im Repo): Sicherung, Login mit Startordner, falscher Fingerabdruck, falsches Passwort, `$` im Wert, fehlender Wert; kein Schreibaufruf, kein Public-Key-Angebot. Gegen KERN selbst nicht gelaufen.
 - **03.12.2026:** `bin/ops` setzt die Zeitzone auf `Europe/Berlin`. Anlass: Das PHP auf dem Mac läuft ohne `date.timezone` und damit in UTC. `ops status` zeigte Kopfzeile und „Theme kompiliert“ deshalb eine Stunde zu früh, die Marker (Bash-`date`, Ortszeit auf Mac und Servern) dagegen richtig, sodass ein DB-Sync scheinbar nach dem Theme-Compile lag. Geprüft per `ops status` gegen die Systemzeit.
 
 - **01.12.2026:** `shop:deploy stage` nimmt `origin/main` statt des lokalen `main` (neue Klasse `Shell/BranchPromotion`, auch für `stage -> release` im Live-Zweig). Commits, die nur im lokalen `main` liegen, gehen nicht mit und werden als Hinweis angezeigt. Kein Fast-Forward möglich: Merge in einem eigenen Worktree unter `sys_get_temp_dir()`, Merge-Text `merge: <von> into <Branch>`; der Arbeitsbaum des Shop-Repos wird nie mehr ausgecheckt (vorher: `git checkout stage|release` dort, scheiterte an offenen Änderungen). Anlass: Am 01.12. hatte Ollis lokales `main` zwei ungepushte Commits und lag sechs Commits hinter origin; `ops` hätte den falschen Stand nach stage gebracht, gelöst von Hand mit `--skip-merge`. Auf Wunsch von Olli. Geprüft mit `php tests/branch-promotion.php` (19 Prüfungen: Fast-Forward, Merge, Konflikt, Arbeitsbaum unberührt) und lesend gegen das echte Shop-Repo; ein echter Deploy damit steht noch aus.

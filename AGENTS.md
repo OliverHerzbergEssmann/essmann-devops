@@ -9,6 +9,8 @@ stehen mit Datum unter „Entscheidungen“ und werden nicht stillschweigend umg
 `ops` ist die DevOps-Konsole für zwei Anwendungen: den **ESSMANN Shop** (Shopware 6.6, Repo `essmann-shop`, Umgebungen ddev,
 Stage, Live) und **ESSY** (Symfony 7.4, Repo `kern-poc`, Umgebungen dev in ddev und Produktion). Sie läuft auf dem Mac
 (PHP 8.3, Symfony Console) und steuert die Server per SSH über die Aliasse `stage` und `prod` aus `~/.ssh/config`.
+Das **PIM** (Symfony 7.4, Repo `essmann-pim`, Umgebungen dev in ddev und prod auf der NUC, Alias `pim`) zeigt `ops status`
+nur an: Es deployt sich per GitHub Actions selbst, `ops` hat dafür keinen Befehl und schreibt dort keine Marker.
 Befehle und Einrichtung: [README.md](README.md). Warum die Server-Abläufe so sind, wie sie sind (Cache-Schichten, Opcache,
 Reihenfolgen, Vorfälle): `essmann-shop/DEPLOYMENT.md` und `kern-poc/docs/DEPLOYMENT.md`. Diese beiden Dokumente sind die
 Begründung, dieses Repo ist die Ausführung.
@@ -53,6 +55,7 @@ scripts/lib.sh                 Helfer für lokale Skripte, darunter keep_latest 
 tests/keep-latest.sh           prüft keep_latest in einem Wegwerf-Ordner (bash tests/keep-latest.sh)
 tests/branch-promotion.php     prüft BranchPromotion gegen Wegwerf-Repos (php tests/branch-promotion.php)
 scripts/essy/probe.sh          liest Zustand von ESSY
+scripts/pim/probe.sh           liest Zustand des PIM (ddev oder NUC); Release des letzten Deploys aus .dep/releases
 scripts/essy/deploy-prod.sh    läuft auf dem Server: Dateien, composer --no-dev, alten Cache leeren, Umgebungsprüfung, Sicherung, Migrationen, Assets, Cache, Web-Test
 scripts/essy/kern-sftp.sh      läuft auf dem Mac: KERNs SFTP-Server, login (interaktiv) oder backup (alles nach ~/Backups/essy/kern); Passwort über SSH_ASKPASS, Server-Schlüssel gegen ESSY_KERN_SFTP_HOST_KEY
 src/Config/KernSftpAccess.php  liest ESSY_KERN_SFTP_* aus kern-poc/.env.local (essy:kern:sftp, essy:kern:backup); Fehler nennen nur Namen, nie Werte
@@ -71,6 +74,8 @@ kommt das Skript selbst über stdin).
 | Shop | stage | Checkout `/home/herzberg/monorepo` (Branch `stage`), Docroot `/var/www/shopware` | `herzberg` | `sudo -u www-data php bin/console` (passwortlos erlaubt) |
 | Shop | live | Checkout `~/essmann-shop-release` (Branch `release`), Docroot der Hosting-Umgebung | Shell-User `web225`, Git mit eigenem GitHub-Key (`git_ssh_command`) | `php bin/console` |
 | ESSY | dev | `~/code/kern-poc`, `https://kern-poc.ddev.site` | Mac | `ddev exec bin/console` |
+| PIM | dev | `~/code/essmann-pim`, `https://essmann-pim.ddev.site` | Mac | `ddev exec php bin/console` |
+| PIM | prod | Deployer, `/var/www/essmann-pim/current` auf der NUC (Alias `pim`), kein Git-Checkout | `olli` (Runner und PHP-FPM) | `/usr/bin/php8.4 bin/console` |
 | ESSY | prod | Checkout `/home/herzberg/kern-poc` (Branch `main`), Installation `/var/www/kern-poc` auf dem Stage-Host | `herzberg`, Dateien gehören ihm, `var/` und `public/assets` gehören `www-data` | `sudo -u www-data php bin/console` |
 
 Stage, Live und ddev haben eigenständige `composer.json`/`composer.lock`/`vendor` (kein Git auf den Servern). Fremd-Plugins
@@ -122,6 +127,8 @@ ein nicht leerer Wert in `.env.local` gewinnt dagegen immer. Shop: `.env.local` 
 `ops`: keine Geheimnisse; sollte das nötig werden, `sops` mit `age`, Schlüssel nur auf dem Mac.
 
 ## Gedächtnis
+
+- **14.12.2026:** `ops status` zeigt das PIM (Auftrag Olli). Neue Anwendung `pim` in `config/environments.yaml`, Probe `scripts/pim/probe.sh`, Zeilen Migrationen, Messenger-Worker, Letzter Deploy, Datenbank. Den deployten Commit kennt der Server nicht (Deployer kopiert den Runner-Checkout ohne `.git`), der Collector holt ihn per `gh run list` aus dem letzten erfolgreichen Lauf von `deploy.yml`; Release-Nummer und Zeit kommen aus `.dep/releases`. Neu für ESSY und PIM: Hinweis `main -> prod: N offen`, sobald ein deployter Commit bekannt ist. Fallen: Im PIM-Release liegt `.ddev/` mit, die Probe unterscheidet ddev und NUC deshalb über `command -v ddev`; die Datenbankgröße fragt sie lokal per `ddev mysql` ab, weil Klammern im SQL die zweite Shell hinter `ddev exec` nicht überleben. Geprüft: `ops status` voll und mit `--app pim` sowie `--json` gegen dev und prod, nur lesend; Shop und ESSY unverändert bis auf die neue Zeile.
 
 - **07.12.2026:** `essy:kern:sftp` und `essy:kern:backup` (Auftrag Olli: Login bei KERNs SFTP ohne Eingabe, lokale Sicherung der Dateien dort). Der Zugang kommt aus `kern-poc/.env.local` (`ESSY_KERN_SFTP_*`), ops hält weiter keine Geheimnisse. Das Passwort geht über `SSH_ASKPASS` mit `SSH_ASKPASS_REQUIRE=force` (kein `sshpass`) aus einer 600-Datei im Wegwerf-Ordner. Die known_hosts wird bei jedem Lauf per `ssh-keyscan` neu gebaut und enthält nur Schlüssel mit erlaubtem Fingerabdruck. Falle: `sftp -b` setzt `BatchMode=yes` und damit kein Passwort; `-o BatchMode=no` muss vor `-b` stehen (bei ssh gewinnt der erste Wert). Geprüft gegen einen Wegwerf-SFTP-Server (paramiko, erfundener Benutzer, nicht im Repo): Sicherung, Login mit Startordner, falscher Fingerabdruck, falsches Passwort, `$` im Wert, fehlender Wert; kein Schreibaufruf, kein Public-Key-Angebot. Gegen KERN selbst nicht gelaufen.
 - **03.12.2026:** `bin/ops` setzt die Zeitzone auf `Europe/Berlin`. Anlass: Das PHP auf dem Mac läuft ohne `date.timezone` und damit in UTC. `ops status` zeigte Kopfzeile und „Theme kompiliert“ deshalb eine Stunde zu früh, die Marker (Bash-`date`, Ortszeit auf Mac und Servern) dagegen richtig, sodass ein DB-Sync scheinbar nach dem Theme-Compile lag. Geprüft per `ops status` gegen die Systemzeit.

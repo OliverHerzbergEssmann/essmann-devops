@@ -33,7 +33,14 @@ final class Collector
             foreach ($app->environments as $envName => $env) {
                 $envs[$envName] = $this->probe($app, $env) + $this->http($app, $env);
             }
-            $result[$name] = ['app' => $app, 'environments' => $envs, 'git' => $this->git($app, $fetch)];
+            if ($name === 'pim' && isset($envs['prod'])) {
+                $envs['prod'] += $this->pimDeployedRevision($app);
+            }
+            $git = $this->git($app, $fetch);
+            if (isset($envs['prod']['deploy_sha']) && $git !== []) {
+                $git['main_not_on_prod'] = trim($this->runner->tryCapture('git rev-list --no-merges --count ' . escapeshellarg($envs['prod']['deploy_sha']) . '..origin/main', $app->localRepo()) ?? '?');
+            }
+            $result[$name] = ['app' => $app, 'environments' => $envs, 'git' => $git];
         }
 
         return $result;
@@ -64,7 +71,7 @@ final class Collector
     /** @return array<string, string> */
     private function http(App $app, Environment $env): array
     {
-        $path = $app->name === 'essy' ? '/login' : '/';
+        $path = $app->name === 'shop' ? '/' : '/login';
         $out = $this->runner->tryCapture(sprintf('curl -sk --max-time 12 -w %s %s', escapeshellarg("\n__code=%{http_code}"), escapeshellarg(rtrim($env->url, '/') . $path)), null, 20) ?? "\n__code=000";
         $pos = strrpos($out, "\n__code=");
         $code = $pos === false ? '000' : trim(substr($out, $pos + 8));
@@ -78,6 +85,23 @@ final class Collector
         }
 
         return $data;
+    }
+
+    /**
+     * Das PIM hat auf dem Server keinen Git-Stand (Deployer kopiert den Checkout des Runners ohne .git). Welcher Commit
+     * läuft, weiß nur GitHub: der letzte erfolgreiche Lauf des Workflows deploy.yml. Ohne gh oder Netz bleibt das leer.
+     *
+     * @return array<string, string>
+     */
+    private function pimDeployedRevision(App $app): array
+    {
+        $json = $this->runner->tryCapture('gh run list --workflow deploy.yml --branch main --status success --limit 1 --json headSha,updatedAt', $app->localRepo(), 20);
+        $runs = $json === null ? null : json_decode($json, true);
+        if (!is_array($runs) || !isset($runs[0]['headSha'])) {
+            return [];
+        }
+
+        return ['deploy_sha' => substr((string) $runs[0]['headSha'], 0, 7)];
     }
 
     /** @return array<string, string> */

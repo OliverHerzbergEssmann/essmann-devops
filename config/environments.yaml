@@ -77,3 +77,24 @@ essy:
       checkout: /home/herzberg/kern-poc
       branch: main
       marker_dir: ~/.essmann-ops/essy
+pim:
+  label: PIM
+  repo: ~/code/essmann-pim
+  # prod: Deployer legt Releases unter /var/www/essmann-pim/releases an, current zeigt auf das aktive. Deployt wird per
+  # GitHub Actions bei jedem Push auf main (Workflow deploy.yml); ops deployt das PIM nicht und schreibt dort keine Marker.
+  environments:
+    dev:
+      kind: local
+      url: https://essmann-pim.ddev.site
+      root: ~/code/essmann-pim
+      php: ddev exec php
+      branch: main
+      marker_dir: ~/.essmann-ops/pim-dev
+    prod:
+      kind: ssh
+      ssh: pim
+      url: https://pim.faktor-42.de
+      root: /var/www/essmann-pim/current
+      php: /usr/bin/php8.4
+      branch: main
+      marker_dir: ~/.essmann-ops/pim

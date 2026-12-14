@@ -1,6 +1,6 @@
 # essmann-devops
 
-`ops` ist die DevOps-Konsole für den ESSMANN Shop (Shopware 6.6, Repo `essmann-shop`) und ESSY (Symfony, Repo `kern-poc`).
+`ops` ist die DevOps-Konsole für den ESSMANN Shop (Shopware 6.6, Repo `essmann-shop`) und ESSY (Symfony, Repo `kern-poc`). Das PIM (Symfony, Repo `essmann-pim`) zeigt `ops status` nur an, deployt wird es per GitHub Actions bei jedem Push auf `main`.
 Sie läuft auf dem Mac und steuert Stage und Live per SSH. Die Server-Skripte liegen hier unter `scripts/` und werden
 bei jedem Aufruf hochgeladen und ausgeführt: nichts wird mehr nach `/usr/local/bin` kopiert, dieses Repo ist die einzige Quelle.
 
@@ -20,7 +20,7 @@ Keine Zugangsdaten in diesem Repo: Datenbank-Zugänge liest jedes Skript auf dem
 
 | Befehl | Was passiert |
 |---|---|
-| `ops status` | Zustand aller Umgebungen: HTTP, Shopware/Symfony-Version, offene Core-Migrationen (mit Warnung), PHP, ShopPlugin, composer.lock, Checkout, letzter Deploy, letzter DB-Sync, letzter Plugin-Sync, Branch-Abstände. `--watch=30`, `--json`, `--app=shop` |
+| `ops status` | Zustand aller Umgebungen: HTTP, Shopware/Symfony-Version, offene Core-Migrationen (mit Warnung), PHP, ShopPlugin, composer.lock, Checkout, letzter Deploy, letzter DB-Sync, letzter Plugin-Sync, Branch-Abstände; für ESSY und PIM `main -> prod` (Commits auf origin/main, die noch nicht deployt sind); fürs PIM außerdem offene Migrationen, Messenger-Worker, Release und Commit des letzten Deploys (Commit aus dem letzten erfolgreichen Lauf von `deploy.yml`, braucht `gh`) und Datenbankgröße. `--watch=30`, `--json`, `--app=shop\|essy\|pim` |
 | `ops shop:db:sync stage\|ddev` | Live-DB und Fremd-Plugins ins Ziel. Ohne Kundendaten, Captcha aus, URLs umgeschrieben, admin/shopware, kein Tracking, Mailer auf Mailpit, PayPal/Mollie/Amazon Pay aus; auf Stage danach automatisch `shop:payments:sandbox`, auf ddev bleibt es bei Vorkasse und Rechnung. API-Integrationen des Ziels (PIM, ESSY) bleiben mit ihren Schlüsseln erhalten. `--with-customer-data`, `--without-sandbox-payments` (nur stage) |
 | `ops shop:plugins:sync stage\|ddev` | Fremd-Plugin-Ordner per rsync und `composer.json`/`composer.lock` von Live (Live ist die Composer-Wahrheit), dann `composer install`, Core-Migrationen und Cache-Kette, auf Stage auch Opcache. `--dry-run` zeigt Datei- und Paket-Unterschiede |
 | `ops shop:composer:push stage\|live` | Gegenrichtung zu `shop:plugins:sync`, für Core-Updates (ddev, dann Stage, dann Live): lädt `composer.json`/`composer.lock` aus dem Shop-Repo hoch, sichert den alten Stand, `composer install` (Dev-Pakete wie bisher auf dem Ziel), `plugin:refresh`, Core-Migrationen, Assets, Theme, Cache, Redis-Pools, Opcache, Smoke-Test. live: nur committeter Stand und nur, wenn Stage denselben `composer.lock` hat; vorher Trockenlauf, Rückfrage, Live-DB-Backup. `--dry-run` zeigt die Paket-Unterschiede |
@@ -73,6 +73,8 @@ Bilder zurückspielen (nur nach Auftrag, schreibt auf Live): die gewünschte Sic
 - **ESSY Produktion:** läuft auf dem Stage-Host unter `/var/www/kern-poc`, Code gehört `herzberg`, `var/` gehört `www-data`.
   Der Aufbau mit Release-Ordnern und eigenem Benutzer aus `kern-poc/bin/deploy.sh` wartet auf die Einrichtung durch die IT;
   bis dahin deployt `ops essy:deploy` in die laufende Installation.
+- **PIM Produktion:** Container auf der NUC (SSH-Alias `pim`), Deployer-Releases unter `/var/www/essmann-pim/releases`, `current`
+  zeigt aufs aktive. Deployt GitHub Actions (`deploy.yml`, Runner im Container) bei jedem Push auf `main`; `ops` liest dort nur.
 
 ## Geheimnisse
 

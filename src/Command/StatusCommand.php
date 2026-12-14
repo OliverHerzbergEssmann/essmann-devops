@@ -43,10 +43,22 @@ final class StatusCommand extends OpsCommand
         'db_size' => 'Datenbank',
     ];
 
+    private const PIM_ROWS = [
+        'http' => 'Erreichbar (/login)',
+        'symfony' => 'Symfony',
+        'php' => 'PHP',
+        'lock' => 'composer.lock',
+        'migrations_pending' => 'Migrationen',
+        'worker' => 'Messenger-Worker',
+        'checkout' => 'Checkout',
+        'deploy' => 'Letzter Deploy',
+        'db_size' => 'Datenbank',
+    ];
+
     protected function configure(): void
     {
         $this
-            ->addOption('app', 'a', InputOption::VALUE_REQUIRED, 'Nur eine Anwendung: shop oder essy')
+            ->addOption('app', 'a', InputOption::VALUE_REQUIRED, 'Nur eine Anwendung: shop, essy oder pim')
             ->addOption('watch', 'w', InputOption::VALUE_OPTIONAL, 'Alle N Sekunden neu laden', false)
             ->addOption('no-fetch', null, InputOption::VALUE_NONE, 'Kein git fetch im lokalen Repo')
             ->addOption('json', null, InputOption::VALUE_NONE, 'Rohdaten als JSON');
@@ -90,7 +102,11 @@ final class StatusCommand extends OpsCommand
      */
     private function render(OutputInterface $output, string $app, string $label, array $envs, array $git): void
     {
-        $rows = $app === 'shop' ? self::SHOP_ROWS : self::ESSY_ROWS;
+        $rows = match ($app) {
+            'shop' => self::SHOP_ROWS,
+            'pim' => self::PIM_ROWS,
+            default => self::ESSY_ROWS,
+        };
         $table = new Table($output);
         $table->setHeaderTitle($label);
         $table->setHeaders(array_merge([''], array_keys($envs)));
@@ -114,6 +130,9 @@ final class StatusCommand extends OpsCommand
         }
         if ($app === 'shop' && $git !== []) {
             $notes[] = sprintf('main -> stage: %s offen, stage -> release: %s offen, main -> release: %s offen%s', $git['main_not_on_stage'] ?? '?', $git['stage_not_on_release'] ?? '?', $git['main_not_on_release'] ?? '?', ($git['stage_only'] ?? '0') !== '0' ? sprintf(', %s nur auf stage', $git['stage_only']) : '');
+        }
+        if (isset($git['main_not_on_prod'])) {
+            $notes[] = sprintf('main -> prod: %s offen', $git['main_not_on_prod']);
         }
         if ($git !== []) {
             $notes[] = sprintf('lokal: Branch %s, %s Datei(en) geändert, %s Commit(s) nicht gepusht', $git['local_branch'] ?: '(detached)', $git['local_dirty'], $git['local_unpushed']);
@@ -143,6 +162,24 @@ final class StatusCommand extends OpsCommand
                 }
 
                 return ctype_digit($pending) ? '<error>' . $pending . ' offen</error>' : '<comment>nicht lesbar</comment>';
+            case 'migrations_pending':
+                $pending = $v[$key] ?? '';
+                if ($pending === '0') {
+                    return '<info>keine offen</info>';
+                }
+
+                return ctype_digit($pending) ? '<error>' . $pending . ' offen</error>' : '<comment>nicht lesbar</comment>';
+            case 'worker':
+                $state = $v[$key] ?? '';
+                if ($state === '') {
+                    return '<comment>nicht lesbar</comment>';
+                }
+
+                return in_array($state, ['active', 'running'], true) ? '<info>läuft</info>' : '<error>' . $state . '</error>';
+            case 'db_size':
+                $size = $v[$key] ?? '';
+
+                return is_numeric($size) ? $size . ' MB' : $size;
             case 'checkout':
                 if (!isset($v['checkout_sha'])) {
                     return '';
@@ -156,9 +193,13 @@ final class StatusCommand extends OpsCommand
                     return '<comment>kein Marker</comment>';
                 }
                 $extra = [];
-                foreach (['sha', 'version', 'customer_data', 'lock'] as $field) {
+                foreach (['sha', 'release', 'version', 'customer_data', 'lock'] as $field) {
                     if (isset($v[$key . '_' . $field]) && $v[$key . '_' . $field] !== '') {
-                        $extra[] = $field === 'customer_data' ? ($v[$key . '_' . $field] === '1' ? 'mit Kundendaten' : 'ohne Kundendaten') : $v[$key . '_' . $field];
+                        $extra[] = match ($field) {
+                            'customer_data' => $v[$key . '_' . $field] === '1' ? 'mit Kundendaten' : 'ohne Kundendaten',
+                            'release' => 'Release ' . $v[$key . '_' . $field],
+                            default => $v[$key . '_' . $field],
+                        };
                     }
                 }
 

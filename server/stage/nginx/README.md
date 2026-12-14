@@ -1,6 +1,6 @@
 # nginx auf Stage
 
-`shopware.conf` ist die Kopie von `/etc/nginx/sites-available/shopware` auf dem Stage-Host (nginx 1.26.3), Stand 27.11.2026.
+`shopware.conf` ist die Kopie von `/etc/nginx/sites-available/shopware` auf dem Stage-Host (nginx 1.26.3), Stand 14.12.2026.
 Die Datei gehört dort root und wird von keinem `ops`-Befehl ausgerollt: Dieses Repo ist die Vorlage, eingespielt wird von Hand.
 
 ## Bilder und PDFs
@@ -11,6 +11,11 @@ deshalb so aus: erst die lokale Datei aus `/var/www/shopware/public`, und nur wa
 
 Im `@live_files`-Block steht hinter dem Host von `proxy_pass` kein Pfad. Das ist Absicht: nginx reicht die Anfrage dann
 unverändert und kodiert weiter, Dateinamen mit Leerzeichen kommen bei Live heil an.
+
+Der Host steht seit 14.12.2026 in einer Variable (`set $live_host`), dazu `resolver` mit dem DNS-Server aus
+`/etc/resolv.conf` (172.20.1.1) und `ipv6=off` (Stage hat kein IPv6). So löst nginx den Namen erst bei der Anfrage auf.
+Vorher löste nginx ihn beim Start auf; nach dem Reboot am 14.12. war DNS noch nicht bereit, nginx startete nicht und
+Stage-Shop und ESSY waren weg. Ändert sich der DNS-Server von Stage, muss die `resolver`-Zeile mit.
 
 ## Abgleich
 

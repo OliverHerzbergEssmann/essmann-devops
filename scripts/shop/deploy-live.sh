@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 #
 # Server-Teil des Live-Deploys. Läuft AUF dem Live-Server (Shell-User web225), gestartet per
-# `ops shop:deploy live`, das vorher release gepusht, das Live-DB-Backup gezogen und diese Datei hochgeladen hat.
+# `ops shop:deploy live`, das vorher den passenden e2e-Lauf gegen Stage (Schnell-Set oder volle Suite, siehe
+# src/Shell/ReleaseScope.php) grün gesehen, release gepusht, das Live-DB-Backup gezogen und diese Datei hochgeladen hat.
 # Setzt den manuellen Ablauf aus DEPLOYMENT.md ("Live-Deploy") Schritt für Schritt um.
 #
 # Umgebung (setzt ops): CHECKOUT, ROOT, BRANCH, URL, MARKER_DIR, GIT_SSH_COMMAND,

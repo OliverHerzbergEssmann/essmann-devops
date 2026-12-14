@@ -45,6 +45,7 @@ final class Environments
                 repo: $appData['repo'],
                 environments: $environments,
                 smoke: $appData['smoke'] ?? [],
+                e2e: $appData['e2e'] ?? [],
                 backupDir: $appData['backup']['dir'] ?? null,
                 backupKeep: (int) ($appData['backup']['keep'] ?? 3),
             );

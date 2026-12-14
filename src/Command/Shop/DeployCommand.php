@@ -5,6 +5,7 @@ namespace Essmann\DevOps\Command\Shop;
 use Essmann\DevOps\Command\OpsCommand;
 use Essmann\DevOps\Config\App;
 use Essmann\DevOps\Shell\BranchPromotion;
+use Essmann\DevOps\Shell\ReleaseScope;
 use Essmann\DevOps\Shell\Runner;
 use Essmann\DevOps\Shell\ShellException;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -28,20 +29,26 @@ final class DeployCommand extends OpsCommand
             ->addOption('skip-merge', null, InputOption::VALUE_NONE, 'Branch nicht mergen und pushen, nur den Server-Teil ausführen')
             ->addOption('skip-backup', null, InputOption::VALUE_NONE, 'Nur live: kein Live-DB-Backup vorab (nicht empfohlen)')
             ->addOption('with-category-content', null, InputOption::VALUE_NONE, 'Nur live: Kategorie-Inhalte und FAQ neu importieren (DEPLOYMENT.md Schritt 9)')
+            ->addOption('tests-done', null, InputOption::VALUE_NONE, 'Nur live: der passende e2e-Lauf gegen Stage ist schon grün gelaufen, nicht noch einmal starten')
+            ->addOption('dry-run', null, InputOption::VALUE_NONE, 'Nur live: Commits, Versionsprüfung und Testumfang zeigen, dann aufhören (keine Tests, kein Push)')
             ->setHelp(<<<'HELP'
 stage: bringt origin/main nach stage und führt auf dem Stage-Server den Deploy aus (Plugins per rsync inkl.
        EssmannFaq-Submodule, composer install, Migrationen, Scheduled Tasks, Cache-Kette, Opcache). Keine e2e-Tests.
        Quelle ist origin/main, nicht das lokale main: nur lokal vorhandene Commits gehen nicht mit und werden angezeigt.
 live:  zeigt, welche Commits live gehen (origin/release..origin/stage), prüft die ShopPlugin-Version gegen den
-       CHANGELOG, fragt nach, bringt origin/stage nach release (der pre-push-Hook fragt noch einmal mit "yes"),
-       zieht das Live-DB-Backup und führt auf Live den Ablauf aus DEPLOYMENT.md aus, mit Plugin-Backup,
-       Cache-Kette, Opcache-Reset und Smoke-Test. Die volle e2e-Suite gegen Stage ist vorher Handarbeit.
+       CHANGELOG, stuft den Diff origin/release...origin/stage ein und lässt die passende e2e-Suite gegen Stage
+       laufen: nur Darstellung (Muster in src/Shell/ReleaseScope.php) das Schnell-Set, sonst die volle Suite.
+       Rot bricht ab. Danach fragt er nach, bringt origin/stage nach release (der pre-push-Hook fragt noch einmal
+       mit "yes"), zieht das Live-DB-Backup und führt auf Live den Ablauf aus DEPLOYMENT.md aus, mit
+       Plugin-Backup, Cache-Kette, Opcache-Reset und Smoke-Test.
 Beide bringen den Branch per Fast-Forward-Push weiter; geht das nicht, läuft der Merge in einem eigenen Worktree.
 Der Arbeitsbaum des Shop-Repos wird nie ausgecheckt, offene Änderungen dort stören nicht.
 
   ops shop:deploy stage
   ops shop:deploy live
-  ops shop:deploy live --skip-merge        # release ist schon gepusht
+  ops shop:deploy live --dry-run           # nur zeigen, was live ginge und welcher Testlauf fällig ist
+  ops shop:deploy live --tests-done        # der angezeigte Testlauf ist schon grün gelaufen
+  ops shop:deploy live --skip-merge        # release ist schon gepusht (keine Einstufung, keine Tests)
 HELP);
     }
 
@@ -100,6 +107,10 @@ HELP);
         $env = $shop->environment('live');
         $repo = $shop->localRepo();
         $io->title('Shop -> LIVE');
+        $dryRun = (bool) $input->getOption('dry-run');
+        if ($dryRun && $input->getOption('skip-merge')) {
+            return $this->failure($io, '--dry-run zeigt, was beim Merge live ginge, und passt nicht zu --skip-merge.');
+        }
         $runner->capture('git fetch origin --quiet', $repo);
 
         if (!$input->getOption('skip-merge')) {
@@ -121,6 +132,19 @@ HELP);
                 return Command::FAILURE;
             }
             $io->text('ShopPlugin-Version auf stage: ' . $version);
+
+            // composer.json/composer.lock zählen als Darstellung, wenn sie dem Stand auf Live gleichen (nur lesend).
+            $liveFile = static fn (string $file): ?string => $runner->tryCaptureOn($env, 'cat ' . escapeshellarg(rtrim($env->root, '/') . '/' . $file));
+            $scope = ReleaseScope::fromGit($runner, $repo, 'origin/release', 'origin/stage', $liveFile);
+            $this->showScope($io, $scope);
+            if ($dryRun) {
+                $io->text('Trockenlauf: keine Tests, keine Rückfrage, nichts gepusht.');
+
+                return Command::SUCCESS;
+            }
+            if (!$this->releaseTests($io, $runner, $shop, $scope, (bool) $input->getOption('tests-done'))) {
+                return Command::FAILURE;
+            }
 
             if (!$io->confirm('Diesen Stand live bringen? (release auf stage setzen und pushen)', false)) {
                 $io->text('Abgebrochen, nichts passiert.');
@@ -162,6 +186,66 @@ HELP);
         $io->success('Live deployt. Smoke-Test im Browser: Startseite, PDP (2 ld+json), Listing, Checkout bis Zahlart.');
 
         return Command::SUCCESS;
+    }
+
+    private function showScope(SymfonyStyle $io, ReleaseScope $scope): void
+    {
+        $io->section('Testumfang (origin/release...origin/stage)');
+        if ($scope->isEmpty()) {
+            $io->text('Keine geänderten Dateien, kein Testlauf nötig.');
+
+            return;
+        }
+        if ($scope->level() === ReleaseScope::FULL) {
+            $io->text(sprintf('Volle Suite: %d Datei(en) sind mehr als Darstellung.', count($scope->triggers)));
+            $io->listing(array_map(
+                static fn (string $file): string => in_array($file, ReleaseScope::LIVE_SYNCED_FILES, true) ? $file . '  (anders als auf Live oder Live nicht lesbar)' : $file,
+                $scope->triggers,
+            ));
+            if ($scope->display !== []) {
+                $io->text(sprintf('Dazu %d Datei(en) nur Darstellung.', count($scope->display)));
+            }
+
+            return;
+        }
+        $io->text(sprintf('Schnell-Set: alle %d geänderten Datei(en) sind nur Darstellung.', count($scope->display)));
+        $io->listing(array_map(
+            static fn (string $file, string $reason): string => sprintf('%s  (%s)', $file, $reason),
+            array_keys($scope->display),
+            $scope->display,
+        ));
+    }
+
+    /** Lässt den passenden e2e-Lauf gegen Stage laufen. false bei Rot oder fehlender Konfiguration. */
+    private function releaseTests(SymfonyStyle $io, Runner $runner, App $shop, ReleaseScope $scope, bool $testsDone): bool
+    {
+        if ($scope->isEmpty()) {
+            return true;
+        }
+        $label = $scope->level() === ReleaseScope::FULL ? 'volle Suite' : 'Schnell-Set';
+        try {
+            $command = $shop->e2eCommand($scope->level());
+            $e2eRepo = $shop->e2eRepo();
+        } catch (\RuntimeException $e) {
+            $this->failure($io, $e->getMessage());
+
+            return false;
+        }
+        if ($testsDone) {
+            $io->note(sprintf('--tests-done: %s (%s) gilt als schon grün gelaufen, kein Testlauf.', $label, $command));
+
+            return true;
+        }
+        $io->section(sprintf('e2e gegen Stage: %s (%s in %s)', $label, $command, $e2eRepo));
+        $rc = $runner->local($command, $e2eRepo, [], true);
+        if ($rc !== 0) {
+            $this->failure($io, sprintf('e2e %s ist rot (Code %d). Nichts gepusht, Live unverändert.', $label, $rc));
+
+            return false;
+        }
+        $io->text(sprintf('e2e %s grün.', $label));
+
+        return true;
     }
 
     /** Version aus custom/plugins/ShopPlugin/composer.json auf $ref, geprüft gegen die Kopfzeile des CHANGELOG. */

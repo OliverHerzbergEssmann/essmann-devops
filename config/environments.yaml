@@ -25,6 +25,12 @@ shop:
   smoke:
     listing_path: /industriewaagen/
     product_path: /pruefgewichte/klasse-e1/
+  # Cypress-Suite gegen Stage vor `shop:deploy live`. Welcher Lauf, entscheidet src/Shell/ReleaseScope.php aus dem
+  # Diff origin/release...origin/stage: nur Darstellung -> quick, sonst full.
+  e2e:
+    repo: ~/code/e2e
+    quick: npm run smoke:stage
+    full: npm run cy:stage
   environments:
     ddev:
       kind: local

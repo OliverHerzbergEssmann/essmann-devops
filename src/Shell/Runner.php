@@ -75,6 +75,16 @@ final class Runner
         return $this->capture($this->sshCommand($env, $command, false, false), null, [], $timeout);
     }
 
+    /** Wie captureOn(), aber bei Fehler null statt Exception. */
+    public function tryCaptureOn(Environment $env, string $command, int $timeout = 60): ?string
+    {
+        try {
+            return $this->captureOn($env, $command, $timeout);
+        } catch (ShellException) {
+            return null;
+        }
+    }
+
     /**
      * Ein Skript aus scripts/ auf dem Zielsystem ausführen: hochladen nach /tmp, mit Umgebungsvariablen
      * und Argumenten starten, danach löschen. Lokal läuft es direkt aus dem Repo.

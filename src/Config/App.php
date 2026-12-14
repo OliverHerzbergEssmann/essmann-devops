@@ -9,6 +9,7 @@ final readonly class App
      * @param array<string, mixed> $smoke
      * @param string|null $backupDir zentraler Sicherungsordner auf dem Mac
      * @param int $backupKeep so viele Sicherungen bleiben je Unterordner stehen
+     * @param array<string, string> $e2e Cypress-Suite vor dem Live-Deploy: repo, quick, full
      */
     public function __construct(
         public string $name,
@@ -18,6 +19,7 @@ final readonly class App
         public array $smoke = [],
         public ?string $backupDir = null,
         public int $backupKeep = 3,
+        public array $e2e = [],
     ) {
     }
 
@@ -31,6 +33,26 @@ final readonly class App
         }
 
         return rtrim(Environments::expandHome($this->backupDir), '/') . '/' . $kind;
+    }
+
+    /** Befehl für den Testlauf $level (quick oder full) aus e2e in config/environments.yaml. */
+    public function e2eCommand(string $level): string
+    {
+        $command = $this->e2e[$level] ?? null;
+        if (!is_string($command) || $command === '') {
+            throw new \RuntimeException(sprintf('Für %s ist in config/environments.yaml kein e2e.%s eingetragen.', $this->name, $level));
+        }
+
+        return $command;
+    }
+
+    public function e2eRepo(): string
+    {
+        if (!isset($this->e2e['repo'])) {
+            throw new \RuntimeException(sprintf('Für %s ist in config/environments.yaml kein e2e.repo eingetragen.', $this->name));
+        }
+
+        return Environments::expandHome($this->e2e['repo']);
     }
 
     public function localRepo(): string

@@ -127,6 +127,13 @@ SQLEOF
 echo "[8/18] PayPal/Mollie/Amazon Pay deaktivieren (Live-Zugänge; die Sandbox schaltet danach shop:payments:sandbox ein)..."
 mysql -h "$STAGE_DB_HOST" -u "$STAGE_DB_USER" -p"$STAGE_DB_PASS" "$STAGE_DB_NAME" \
   -e "UPDATE payment_method SET active = 0 WHERE handler_identifier LIKE '%PayPal%' OR handler_identifier LIKE '%Mollie%' OR handler_identifier LIKE '%Amazon%';"
+# Live-PayPal-Zugänge und Webhook-ID raus, Sandbox an: sonst biegt SwagPayPal bei einem Plugin-Update
+# (Update-Lifecycle ruft registerWebhook) den Live-Webhook auf diese Umgebung um (so am 10.12.2026 durch ddev passiert)
+mysql -h "$STAGE_DB_HOST" -u "$STAGE_DB_USER" -p"$STAGE_DB_PASS" "$STAGE_DB_NAME" << 'SQLEOF'
+DELETE FROM system_config WHERE configuration_key IN ('SwagPayPal.settings.clientId', 'SwagPayPal.settings.clientSecret',
+  'SwagPayPal.settings.merchantPayerId', 'SwagPayPal.settings.webhookId', 'SwagPayPal.settings.webhookExecuteToken');
+UPDATE system_config SET configuration_value = '{"_value":true}' WHERE configuration_key = 'SwagPayPal.settings.sandbox';
+SQLEOF
 
 echo "[9/18] Migrationen ausfuehren..."
 cd $STAGE_SHOPWARE

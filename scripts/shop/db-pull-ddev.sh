@@ -128,6 +128,15 @@ rm -f "$TMP_FILE"
 echo "→ Verkaufskanäle auf ddev-URL anpassen..."
 ddev exec mysql db -e "UPDATE sales_channel_domain SET url = REPLACE(url, 'https://www.essmann-shop.com', 'https://essmann-shop.ddev.site');"
 
+# Vor jedem bin/console: Live-PayPal-Zugänge und Webhook-ID raus, Sandbox an. Sonst biegt SwagPayPal bei einem
+# Plugin-Update (Update-Lifecycle ruft registerWebhook) den Live-Webhook auf ddev um (so am 10.12.2026 passiert).
+echo "→ Live-PayPal-Zugänge und Webhook-ID entfernen, PayPal auf Sandbox..."
+ddev exec mysql db <<'SQL'
+DELETE FROM system_config WHERE configuration_key IN ('SwagPayPal.settings.clientId', 'SwagPayPal.settings.clientSecret',
+  'SwagPayPal.settings.merchantPayerId', 'SwagPayPal.settings.webhookId', 'SwagPayPal.settings.webhookExecuteToken');
+UPDATE system_config SET configuration_value = '{"_value":true}' WHERE configuration_key = 'SwagPayPal.settings.sandbox';
+SQL
+
 echo "→ EssmannFAQ-Plugin war auf Live nie installiert – Plugin-Zeile ggf. nachtragen (sonst kann der Container nicht mehr booten: 'has a dependency on a non-existent service ... essmann_faq_group.repository', da ShopPlugin fest auf diesen Service verweist)..."
 ddev exec mysql db <<'SQL'
 INSERT INTO plugin (id, name, base_class, composer_name, active, managed_by_composer, path, autoload, version, installed_at, created_at)

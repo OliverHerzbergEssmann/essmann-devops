@@ -26,7 +26,7 @@ final class PluginsSyncCommand extends OpsCommand
 Plugins werden nur auf Live aktualisiert (Store, Composer). Dieser Befehl zieht den Stand nach:
 die unversionierten Plugin-Ordner unter custom/plugins per rsync, dazu composer.json und composer.lock
 von Live (Live ist die Composer-Wahrheit), dann composer install und die Cache-Kette.
-WebLabels, ShopPlugin und EssmannFaq bleiben auf dem Git-Stand.
+EssmannTheme, ShopPlugin und EssmannFaq bleiben auf dem Git-Stand.
 
 Bei ddev ändern sich composer.json und composer.lock im Shop-Repo: danach committen.
 

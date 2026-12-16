@@ -26,7 +26,7 @@ final class DbSyncCommand extends OpsCommand
             ->addOption('without-sandbox-payments', null, InputOption::VALUE_NONE, 'Nur Stage: PayPal, Mollie und Amazon Pay danach aus lassen statt Sandbox einzuschalten')
             ->setHelp(<<<'HELP'
 Holt den Live-Stand in die Zielumgebung. Zuerst werden die Fremd-Plugin-Dateien von Live gespiegelt
-(WebLabels, ShopPlugin und EssmannFaq bleiben auf dem Git-Stand), dann der Datenbank-Dump importiert.
+(EssmannTheme, ShopPlugin und EssmannFaq bleiben auf dem Git-Stand), dann der Datenbank-Dump importiert.
 Danach gilt immer: Captcha aus, URLs der Zielumgebung, Admin-Login admin/shopware, kein Tracking,
 Mailer auf Mailpit. PayPal, Mollie und Amazon Pay sind danach aus; auf Stage schaltet anschließend
 `shop:payments:sandbox` sie im Sandbox-/Testmodus wieder ein (abschaltbar mit --without-sandbox-payments). Ohne --with-customer-data werden Kunden, Bestellungen, Anfragen, Newsletter-Abonnenten,

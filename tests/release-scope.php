@@ -27,9 +27,9 @@ function level(array $files, bool $versionOnly = false): string
 }
 
 $p = 'custom/plugins/';
-expect('Theme-SCSS', 'quick', level([$p . 'WebLabels/src/Resources/app/storefront/src/scss/partials/_teaser.scss']));
-expect('Storefront-Twig', 'quick', level([$p . 'WebLabels/src/Resources/views/storefront/layout/footer/footer.html.twig']));
-expect('Twig-Partial unter views/WebLabels', 'quick', level([$p . 'WebLabels/src/Resources/views/WebLabels/page/product-detail/function-tab.twig']));
+expect('Theme-SCSS', 'quick', level([$p . 'EssmannTheme/src/Resources/app/storefront/src/scss/partials/_teaser.scss']));
+expect('Storefront-Twig', 'quick', level([$p . 'EssmannTheme/src/Resources/views/storefront/layout/footer/footer.html.twig']));
+expect('Twig-Partial des Themes', 'quick', level([$p . 'EssmannTheme/src/Resources/views/storefront/component/product/detail/function-tab.html.twig']));
 expect('Storefront-Snippet', 'quick', level([$p . 'ShopPlugin/src/Resources/snippet/de_DE/storefront.de-DE.json']));
 expect('CHANGELOG und Doku', 'quick', level([$p . 'ShopPlugin/CHANGELOG.md', 'DEPLOYMENT.md']));
 expect('composer.json, nur Version', 'quick', level([ReleaseScope::VERSION_FILE], true));

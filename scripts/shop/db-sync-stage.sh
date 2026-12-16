@@ -41,7 +41,7 @@ INTEGRATION_BACKUP="${DUMP_FILE%.sql}_integrations.sql"
 echo "--- DB-Sync von Prod -> Stage ---"
 
 # Muss vor dem DB-Import laufen: sonst kann der Container an Plugin-Klassen scheitern, die die
-# frisch importierte Live-DB referenziert, es auf Stage aber noch nicht gibt. WebLabels/ShopPlugin/
+# frisch importierte Live-DB referenziert, es auf Stage aber noch nicht gibt. EssmannTheme/ShopPlugin/
 # EssmannFaq sind versioniert und bleiben bewusst auf main-Stand, nicht auf Live-Stand (analog zu
 # .ddev/commands/host/db-pull).
 echo "[1/18] Fremd-Plugin-Dateien von Prod spiegeln (nicht versioniert, sonst driften sie auseinander)..."
@@ -50,7 +50,7 @@ echo "[1/18] Fremd-Plugin-Dateien von Prod spiegeln (nicht versioniert, sonst dr
 # scheitert mit "Operation not permitted" und bricht das ganze Script per set -e ab (Fund
 # 2026-08-03). Zeitstempel/Rechte sind hier ohnehin irrelevant, nur der Inhalt zaehlt.
 rsync -a --no-perms --no-times --delete \
-  --exclude=WebLabels --exclude=ShopPlugin --exclude=EssmannFaq \
+  --exclude=EssmannTheme --exclude=WebLabels --exclude=ShopPlugin --exclude=EssmannFaq \
   --exclude=.DS_Store --exclude=.gitignore --exclude=.gitkeep \
   --exclude=webla_zusatzoptionen.zip \
   -e ssh \
@@ -139,6 +139,13 @@ echo "[9/18] Migrationen ausfuehren..."
 cd $STAGE_SHOPWARE
 sudo -u www-data php bin/console database:migrate core --all --quiet
 sudo -u www-data php bin/console database:migrate Essmann --all --quiet
+
+# Übergang, bis Live auf dem Essmann Theme läuft (danach samt --exclude=WebLabels oben entfernen): Die Live-DB kennt
+# noch das Vorgänger-Theme, der Code auf Stage nicht mehr. Ohne Vorgänger in der DB ändert der Befehl nichts.
+echo "       Theme-Wechsel auf EssmannTheme nachziehen..."
+sudo -u www-data php bin/console plugin:refresh --quiet
+sudo -u www-data php bin/console plugin:install --activate EssmannTheme --quiet
+sudo -u www-data php bin/console essmann:theme:takeover WebLabels --config-domain=WebLabels.config --apply --remove-old
 
 # Schutz zuerst: Captcha, Mailer, Tracking und Admin-Login laufen vor dem Loeschen, damit ein Abbruch dort
 # nie den Live-SMTP stehen laesst.

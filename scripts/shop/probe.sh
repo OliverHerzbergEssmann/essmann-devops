@@ -31,7 +31,7 @@ PHP
 )
 case "$pending" in ''|*[!0-9]*) pending='?' ;; esac
 echo "core_migrations_pending=$pending"
-echo "foreign_plugins=$(ls -1 custom/plugins 2>/dev/null | grep -v -E '^(WebLabels|ShopPlugin|EssmannFaq|\.|.*\.zip$)' | wc -l | tr -d ' ')"
+echo "foreign_plugins=$(ls -1 custom/plugins 2>/dev/null | grep -v -E '^(EssmannTheme|WebLabels|ShopPlugin|EssmannFaq|\.|.*\.zip$)' | wc -l | tr -d ' ')"
 if [ -n "${CHECKOUT:-}" ] && [ -d "$CHECKOUT/.git" ]; then
   echo "checkout_sha=$(git -C "$CHECKOUT" rev-parse --short HEAD 2>/dev/null)"
   echo "checkout_branch=$(git -C "$CHECKOUT" branch --show-current 2>/dev/null)"

@@ -35,11 +35,11 @@ PROD_PLUGINS_PATH="/var/www/clients/client80/web225/web/custom/plugins"
 TMP_FILE="/tmp/essmann-live-db.sql.gz"
 
 # Muss vor dem DB-Import laufen: sonst kann der Container an Plugin-Klassen scheitern, die die
-# frisch importierte Live-DB referenziert, es lokal aber noch nicht gibt. WebLabels/ShopPlugin/
+# frisch importierte Live-DB referenziert, es lokal aber noch nicht gibt. EssmannTheme/ShopPlugin/
 # EssmannFaq sind versioniert und bleiben bewusst auf main-Stand, nicht auf Live-Stand.
 echo "→ Fremd-Plugin-Dateien von Live spiegeln (nicht versioniert, sonst driften sie auseinander)..."
 rsync -a --delete \
-    --exclude=WebLabels --exclude=ShopPlugin --exclude=EssmannFaq \
+    --exclude=EssmannTheme --exclude=WebLabels --exclude=ShopPlugin --exclude=EssmannFaq \
     --exclude=.DS_Store --exclude=.gitignore --exclude=.gitkeep \
     --exclude=webla_zusatzoptionen.zip --exclude=node_modules \
     -e ssh \
@@ -216,6 +216,13 @@ echo "→ Migrationen ausführen..."
 ddev exec bin/console database:migrate core --all --quiet
 ddev exec bin/console database:migrate Essmann --all --quiet
 ddev exec bin/console database:migrate EssmannFAQ --all --quiet
+
+# Übergang, bis Live auf dem Essmann Theme läuft (danach samt --exclude=WebLabels oben entfernen): Die Live-DB kennt
+# noch das Vorgänger-Theme, der Code hier nicht mehr. Ohne Vorgänger in der DB ändert der Befehl nichts.
+echo "→ Theme-Wechsel auf EssmannTheme nachziehen..."
+ddev exec bin/console plugin:refresh --quiet
+ddev exec bin/console plugin:install --activate EssmannTheme --quiet
+ddev exec bin/console essmann:theme:takeover WebLabels --config-domain=WebLabels.config --apply --remove-old
 
 # Schutz zuerst: Mailer, Tracking, Captcha und DooFinder laufen vor allem, was Mails oder Jobs anstoßen kann
 # (messenger:consume arbeitet die Queue der Live-DB ab) und vor dem Löschen, das scheitern kann.

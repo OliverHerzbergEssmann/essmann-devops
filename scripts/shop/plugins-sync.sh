@@ -4,7 +4,7 @@
 # (Stage per SSH mit Agent-Forwarding, ddev lokal im Shop-Repo), gestartet per `ops shop:plugins:sync <ziel>`.
 #
 # Live ist die Composer-Wahrheit (Entscheidung 19.10.2026): composer.json und composer.lock kommen von Live,
-# danach composer install und die Cache-Kette. WebLabels, ShopPlugin und EssmannFaq bleiben auf dem Git-Stand.
+# danach composer install und die Cache-Kette. EssmannTheme, ShopPlugin und EssmannFaq bleiben auf dem Git-Stand.
 #
 # Umgebung (setzt ops): ROOT, PHP, MARKER_DIR, SOURCE (user@host oder Alias von Live), SOURCE_ROOT,
 #   COMPOSER_CMD (composer | ddev composer), RSYNC_FLAGS (extra), DRY_RUN (0/1), URL (nur Stage: Opcache-Reset)
@@ -42,7 +42,7 @@ DRY=''
 step "Fremd-Plugin-Dateien von Live spiegeln (eigene Plugins ausgenommen)"
 # shellcheck disable=SC2086
 rsync -a --delete $DRY $RSYNC_FLAGS --itemize-changes \
-  --exclude=WebLabels --exclude=ShopPlugin --exclude=EssmannFaq \
+  --exclude=EssmannTheme --exclude=WebLabels --exclude=ShopPlugin --exclude=EssmannFaq \
   --exclude=.DS_Store --exclude=.gitignore --exclude=.gitkeep \
   --exclude=webla_zusatzoptionen.zip --exclude=node_modules \
   -e ssh "$SOURCE:$SOURCE_ROOT/custom/plugins/" "$ROOT/custom/plugins/" | grep -v '^\.d' | sed 's/^/  /' || true

@@ -21,6 +21,8 @@ SMOKE_PRODUCT_PATH="${SMOKE_PRODUCT_PATH:-}"
 BACKUP_KEEP="${BACKUP_KEEP:-}"
 export GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-ssh -i $HOME/.ssh/id_ed25519_github_live -o IdentitiesOnly=yes}"
 PLUGINS="$ROOT/custom/plugins"
+# Vorgänger des Essmann Themes: nur für den einmaligen Theme-Wechsel, danach entfernen
+PREVIOUS_THEME="WebLabels"
 console() { php "$ROOT/bin/console" "$@" 2> >(grep -v 'JIT is incompatible' >&2); }
 
 if [ -t 1 ]; then C_STEP=$'\033[1;34m'; C_WARN=$'\033[1;33m'; C_OK=$'\033[1;32m'; C_END=$'\033[0m'; else C_STEP=''; C_WARN=''; C_OK=''; C_END=''; fi
@@ -67,7 +69,12 @@ echo "Stand $SHA, ShopPlugin $OLD_VERSION -> $NEW_VERSION"
 
 step "Plugin-Ordner sichern"
 BACKUP="$HOME/plugins-backup-$(date +%F-%H%M).tar.gz"
-tar czf "$BACKUP" -C "$ROOT" custom/plugins/WebLabels custom/plugins/ShopPlugin custom/plugins/EssmannFaq
+# Nur vorhandene Ordner sichern: beim Theme-Wechsel gibt es zuerst nur den Vorgänger, danach nur EssmannTheme.
+BACKUP_DIRS=()
+for plugin in EssmannTheme "$PREVIOUS_THEME" ShopPlugin EssmannFaq; do
+  if [ -d "$ROOT/custom/plugins/$plugin" ]; then BACKUP_DIRS+=("custom/plugins/$plugin"); fi
+done
+tar czf "$BACKUP" -C "$ROOT" "${BACKUP_DIRS[@]}"
 echo "  $BACKUP"
 # Nur die neuesten BACKUP_KEEP behalten, sonst läuft das Home voll (Olli, 30.11.2026: drei reichen). Erfasst auch
 # die älteren Namen ohne Uhrzeit (plugins-backup-JJJJ-MM-TT.tar.gz aus dem Handablauf); "-" sortiert vor ".", ein
@@ -82,7 +89,7 @@ case "$BACKUP_KEEP" in
 esac
 
 step "Unterschiede zum laufenden Stand"
-for plugin in WebLabels ShopPlugin EssmannFaq; do
+for plugin in EssmannTheme ShopPlugin EssmannFaq; do
   # diff endet bei Unterschieden mit 1; unter pipefail wuerde das den Deploy abbrechen
   changed=$({ diff -rq -x vendor -x .git -x node_modules -x .claude -x AGENTS.md "$CHECKOUT/custom/plugins/$plugin/" "$PLUGINS/$plugin/" 2>/dev/null || true; } | wc -l | tr -d ' ')
   echo "  $plugin: $changed Datei(en) anders"
@@ -90,7 +97,7 @@ done
 
 step "Plugins nach $PLUGINS kopieren"
 cd "$ROOT"
-rsync -a --info=stats0,flist0 --delete --exclude=.claude --exclude=AGENTS.md "$CHECKOUT/custom/plugins/WebLabels/" "$PLUGINS/WebLabels/"
+rsync -a --info=stats0,flist0 --delete --exclude=.claude --exclude=AGENTS.md "$CHECKOUT/custom/plugins/EssmannTheme/" "$PLUGINS/EssmannTheme/"
 rsync -a --info=stats0,flist0 --delete --exclude=.claude --exclude=AGENTS.md "$CHECKOUT/custom/plugins/ShopPlugin/" "$PLUGINS/ShopPlugin/"
 rsync -a --info=stats0,flist0 --delete --delete-excluded --exclude=vendor --exclude=.git --no-group --no-owner "$CHECKOUT/custom/plugins/EssmannFaq/" "$PLUGINS/EssmannFaq/"
 
@@ -107,6 +114,18 @@ if [ -n "$NEW_VERSION" ] && [ "$OLD_VERSION" != "$NEW_VERSION" ]; then
 else
   echo "  gleiche ShopPlugin-Version: database:migrate --all Essmann (findet nur Migrationen, die der Container schon kennt)"
   console database:migrate --all Essmann
+fi
+
+# Übergang (nach dem ersten Live-Deploy mit dem Essmann Theme diesen Block entfernen): Vorgänger-Theme übergeben.
+# Der Befehl kopiert Theme-Werte und Plugin-Konfiguration und weist die Verkaufskanäle zu; ohne Vorgänger ändert er nichts.
+# Bewusst ohne --remove-old: Den alten Theme-Datensatz und die alten Config-Schlüssel löscht auf Live niemand automatisch.
+step "Theme-Wechsel auf EssmannTheme (einmalig)"
+console plugin:install --activate EssmannTheme
+console essmann:theme:takeover "$PREVIOUS_THEME" --config-domain="$PREVIOUS_THEME.config" --apply
+if [ -d "${PLUGINS:?}/$PREVIOUS_THEME" ]; then
+  echo "  entferne alten Theme-Ordner $PREVIOUS_THEME (liegt im Plugin-Backup von eben)"
+  rm -rf "${PLUGINS:?}/$PREVIOUS_THEME"
+  console plugin:refresh --quiet
 fi
 
 step "Cache, Assets, Theme (Reihenfolge ist Absicht, DEPLOYMENT.md Schritt 7 bis 8a)"

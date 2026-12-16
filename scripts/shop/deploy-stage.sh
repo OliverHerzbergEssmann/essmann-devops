@@ -13,6 +13,8 @@ BRANCH="${BRANCH:-stage}"
 URL="${URL:-http://essmann-shop.essmann.intern}"
 MARKER_DIR="${MARKER_DIR:-$HOME/.essmann-ops/shop}"
 PLUGINS="$ROOT/custom/plugins"
+# Vorgänger des Essmann Themes: nur für den einmaligen Theme-Wechsel, danach entfernen
+PREVIOUS_THEME="WebLabels"
 PHP=$(command -v php)
 console() { sudo -u www-data "$PHP" "$ROOT/bin/console" "$@"; }
 
@@ -43,7 +45,7 @@ NEW_VERSION=$(php -r 'echo json_decode(@file_get_contents($argv[1]), true)["vers
 echo "Stand $SHA, ShopPlugin $OLD_VERSION -> $NEW_VERSION"
 
 step "Plugins nach $PLUGINS kopieren"
-for plugin in WebLabels ShopPlugin EssmannFaq; do
+for plugin in EssmannTheme ShopPlugin EssmannFaq; do
   echo "  $plugin"
   rm -rf "${PLUGINS:?}/$plugin/"
   rsync -a --info=stats0,flist0 --delete --delete-excluded --exclude=vendor --exclude=.git --exclude=node_modules \
@@ -66,12 +68,22 @@ if [ -n "$NEW_VERSION" ] && [ "$OLD_VERSION" != "$NEW_VERSION" ]; then
   console plugin:update Essmann
 fi
 console database:migrate --all Essmann
-console database:migrate --all WebLabels
 # Neue Scheduled Tasks trägt Shopware nur bei plugin:update/-activate oder system:update:finish ein. Bei gleicher
 # ShopPlugin-Version und ohne Core-Migrationen passiert keins davon: Am 12.11.2026 fehlte nach dem Deploy der neue
 # Task essmann.kern_availability_sync. Ohne neue Tasks ändert der Aufruf nichts, hängende "queued"-Tasks setzt er
 # wieder auf "scheduled", von Hand deaktivierte bleiben aus.
 console scheduled-task:register
+
+# Übergang, bis Live auf dem Essmann Theme läuft (danach diesen Block entfernen): Vorgänger-Theme übergeben.
+# Der Befehl kopiert Theme-Werte und Plugin-Konfiguration und weist die Verkaufskanäle zu; ohne Vorgänger ändert er nichts.
+step "Theme-Wechsel auf EssmannTheme (einmalig)"
+console plugin:install --activate EssmannTheme
+console essmann:theme:takeover "$PREVIOUS_THEME" --config-domain="$PREVIOUS_THEME.config" --apply --remove-old
+if [ -d "${PLUGINS:?}/$PREVIOUS_THEME" ]; then
+  echo "  entferne alten Theme-Ordner $PREVIOUS_THEME"
+  rm -rf "${PLUGINS:?}/$PREVIOUS_THEME"
+  console plugin:refresh --quiet
+fi
 
 step "Cache, Assets, Theme (Reihenfolge ist Absicht, siehe DEPLOYMENT.md)"
 console cache:clear

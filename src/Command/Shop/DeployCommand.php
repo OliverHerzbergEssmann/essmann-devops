@@ -127,11 +127,19 @@ HELP);
                 $io->note("Nicht dabei, weil noch nicht auf stage:\n" . $notOnStage);
             }
 
-            $version = $this->versionCheck($io, $runner, $repo, 'origin/stage');
-            if ($version === null) {
-                return Command::FAILURE;
+            // Das Theme hat seit 2.0.0 eine eigene Version. Solange stage noch das Vorgänger-Theme hat, fehlt der Ordner.
+            $plugins = array_filter(
+                ['ShopPlugin', 'EssmannTheme'],
+                static fn (string $plugin): bool => $runner->tryCapture(sprintf('git show origin/stage:custom/plugins/%s/composer.json', $plugin), $repo) !== null,
+            );
+            foreach ($plugins as $plugin) {
+                $version = $this->versionCheck($io, $runner, $repo, 'origin/stage', $plugin);
+                if ($version === null) {
+                    return Command::FAILURE;
+                }
+                $io->text(sprintf('%s-Version auf stage: %s', $plugin, $version));
+                $this->warnAboutUnchangedVersion($io, $runner, $repo, $plugin, $version);
             }
-            $io->text('ShopPlugin-Version auf stage: ' . $version);
 
             // composer.json/composer.lock zählen als Darstellung, wenn sie dem Stand auf Live gleichen (nur lesend).
             $liveFile = static fn (string $file): ?string => $runner->tryCaptureOn($env, 'cat ' . escapeshellarg(rtrim($env->root, '/') . '/' . $file));
@@ -248,12 +256,12 @@ HELP);
         return true;
     }
 
-    /** Version aus custom/plugins/ShopPlugin/composer.json auf $ref, geprüft gegen die Kopfzeile des CHANGELOG. */
-    private function versionCheck(SymfonyStyle $io, Runner $runner, string $repo, string $ref): ?string
+    /** Version aus custom/plugins/$plugin/composer.json auf $ref, geprüft gegen die Kopfzeile des CHANGELOG. */
+    private function versionCheck(SymfonyStyle $io, Runner $runner, string $repo, string $ref, string $plugin): ?string
     {
         try {
-            $composer = $runner->capture(sprintf('git show %s:custom/plugins/ShopPlugin/composer.json', $ref), $repo);
-            $changelog = $runner->capture(sprintf('git show %s:custom/plugins/ShopPlugin/CHANGELOG.md', $ref), $repo);
+            $composer = $runner->capture(sprintf('git show %s:custom/plugins/%s/composer.json', $ref, $plugin), $repo);
+            $changelog = $runner->capture(sprintf('git show %s:custom/plugins/%s/CHANGELOG.md', $ref, $plugin), $repo);
         } catch (ShellException $e) {
             $this->failure($io, $e->getMessage());
 
@@ -263,16 +271,27 @@ HELP);
         preg_match('/^#\s*([0-9]+\.[0-9]+\.[0-9]+)/m', $changelog, $m);
         $changelogVersion = $m[1] ?? '';
         if ($version === '' || $changelogVersion === '') {
-            $this->failure($io, 'ShopPlugin-Version oder CHANGELOG-Kopfzeile nicht lesbar.');
+            $this->failure($io, $plugin . '-Version oder CHANGELOG-Kopfzeile nicht lesbar.');
 
             return null;
         }
         if ($version !== $changelogVersion) {
-            $this->failure($io, sprintf('ShopPlugin composer.json sagt %s, der CHANGELOG-Kopf %s. Vor dem Release die Version in composer.json hochsetzen und auf stage bringen.', $version, $changelogVersion));
+            $this->failure($io, sprintf('%s: composer.json sagt %s, der CHANGELOG-Kopf %s. Vor dem Release die Version in composer.json hochsetzen und auf stage bringen.', $plugin, $version, $changelogVersion));
 
             return null;
         }
 
         return $version;
+    }
+
+    /** Nur ein Hinweis: Das Plugin hat sich seit dem letzten Release geändert, die Version aber nicht. */
+    private function warnAboutUnchangedVersion(SymfonyStyle $io, Runner $runner, string $repo, string $plugin, string $version): void
+    {
+        $path = 'custom/plugins/' . $plugin;
+        $released = json_decode((string) $runner->tryCapture(sprintf('git show origin/release:%s/composer.json', $path), $repo), true)['version'] ?? null;
+        $changed = trim((string) $runner->tryCapture(sprintf('git diff --name-only origin/release...origin/stage -- %s', $path), $repo));
+        if ($released === $version && $changed !== '') {
+            $io->warning(sprintf('%s hat Änderungen, steht aber noch auf der Version von Live (%s). CHANGELOG-Kopf und composer.json hochsetzen.', $plugin, $version));
+        }
     }
 }

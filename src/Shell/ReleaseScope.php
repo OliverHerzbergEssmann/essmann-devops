@@ -7,7 +7,7 @@ namespace Essmann\DevOps\Shell;
  * nur Darstellung -> Schnell-Set gegen Stage, alles andere -> volle Suite gegen Stage.
  *
  * Die Muster stehen nur hier. Eine Datei gilt als Darstellung, wenn sie einem Muster aus DISPLAY entspricht und
- * keinem aus NEVER_DISPLAY. Die composer.json des ShopPlugins zählt nur dann als Darstellung, wenn sich im Diff
+ * keinem aus NEVER_DISPLAY. Die composer.json von ShopPlugin und Theme zählt nur dann als Darstellung, wenn sich im Diff
  * ausschließlich das Feld "version" ändert (Versionssprung beim Release). composer.json und composer.lock im Root
  * zählen als Darstellung, wenn ihr Stand auf $head dem auf Live gleicht (Abgleich mit Live, etwa durch `ops weekly`):
  * dann ist für Live nichts neu. Verglichen wird inhaltlich, siehe sameAsLive().
@@ -31,8 +31,8 @@ final readonly class ReleaseScope
         '#/Resources/public/administration/#' => 'Administration (Build)',
     ];
 
-    /** Zählt als Darstellung, wenn im Diff nur die Zeile mit "version" wechselt. */
-    public const VERSION_FILE = 'custom/plugins/ShopPlugin/composer.json';
+    /** Zählen als Darstellung, wenn im Diff nur die Zeile mit "version" wechselt. */
+    public const VERSION_FILES = ['custom/plugins/ShopPlugin/composer.json', 'custom/plugins/EssmannTheme/composer.json'];
 
     /** Zählen als Darstellung, wenn ihr Inhalt dem auf Live gleicht (Pfad relativ zum Repo- und Live-Root). */
     public const LIVE_SYNCED_FILES = ['composer.json', 'composer.lock'];
@@ -58,8 +58,10 @@ final readonly class ReleaseScope
     {
         $range = escapeshellarg($base . '...' . $head);
         $files = array_values(array_filter(explode("\n", trim($runner->capture('git diff --name-only ' . $range, $repo)))));
-        $versionOnly = in_array(self::VERSION_FILE, $files, true)
-            && self::onlyVersionChanged($runner->capture(sprintf('git diff -U0 %s -- %s', $range, escapeshellarg(self::VERSION_FILE)), $repo));
+        $versionOnly = array_values(array_filter(
+            array_intersect(self::VERSION_FILES, $files),
+            static fn (string $file): bool => self::onlyVersionChanged($runner->capture(sprintf('git diff -U0 %s -- %s', $range, escapeshellarg($file)), $repo)),
+        ));
         $sameAsLive = [];
         if ($liveFile !== null) {
             foreach (array_intersect(self::LIVE_SYNCED_FILES, $files) as $file) {
@@ -76,16 +78,17 @@ final readonly class ReleaseScope
 
     /**
      * @param list<string> $files
+     * @param list<string> $versionOnly Dateien aus VERSION_FILES, in denen nur das Versionsfeld wechselt
      * @param list<string> $sameAsLive Dateien aus LIVE_SYNCED_FILES, deren Stand dem auf Live gleicht
      */
-    public static function classify(array $files, bool $versionFileOnlyVersion, array $sameAsLive = []): self
+    public static function classify(array $files, array $versionOnly = [], array $sameAsLive = []): self
     {
         $display = [];
         $triggers = [];
         foreach ($files as $file) {
             $reason = in_array($file, self::LIVE_SYNCED_FILES, true)
                 ? (in_array($file, $sameAsLive, true) ? 'gleicher Stand wie auf Live' : null)
-                : self::displayReason($file, $versionFileOnlyVersion);
+                : self::displayReason($file, $versionOnly);
             if ($reason !== null) {
                 $display[$file] = $reason;
             } else {
@@ -150,11 +153,15 @@ final readonly class ReleaseScope
         return $this->display === [] && $this->triggers === [];
     }
 
-    /** Warum die Datei nur Darstellung ist, oder null, wenn sie die volle Suite auslöst. */
-    private static function displayReason(string $file, bool $versionFileOnlyVersion): ?string
+    /**
+     * Warum die Datei nur Darstellung ist, oder null, wenn sie die volle Suite auslöst.
+     *
+     * @param list<string> $versionOnly
+     */
+    private static function displayReason(string $file, array $versionOnly): ?string
     {
-        if ($file === self::VERSION_FILE) {
-            return $versionFileOnlyVersion ? 'nur das Versionsfeld' : null;
+        if (in_array($file, self::VERSION_FILES, true)) {
+            return in_array($file, $versionOnly, true) ? 'nur das Versionsfeld' : null;
         }
         foreach (array_keys(self::NEVER_DISPLAY) as $pattern) {
             if (preg_match($pattern, $file) === 1) {

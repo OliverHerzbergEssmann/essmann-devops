@@ -68,7 +68,10 @@ NEW_VERSION=$(php -r 'echo json_decode(@file_get_contents($argv[1]), true)["vers
 # Welches Theme bringt der ausgecheckte Stand mit? Bis der Theme-Branch auf allen Branches ist, kann ein Deploy
 # (z. B. ein Hotfix) noch das Vorgänger-Theme enthalten. Dann läuft alles wie früher, ohne Theme-Wechsel.
 if [ -f "$CHECKOUT/custom/plugins/EssmannTheme/composer.json" ]; then THEME=EssmannTheme; else THEME="$PREVIOUS_THEME"; fi
-echo "Stand $SHA, ShopPlugin $OLD_VERSION -> $NEW_VERSION, Theme $THEME"
+# Leer, solange das Theme auf dem Ziel noch nicht liegt: dann installiert es der Theme-Wechsel unten.
+OLD_THEME_VERSION=$(php -r 'echo json_decode(@file_get_contents($argv[1]), true)["version"] ?? "";' -- "$PLUGINS/$THEME/composer.json" 2>/dev/null)
+NEW_THEME_VERSION=$(php -r 'echo json_decode(@file_get_contents($argv[1]), true)["version"] ?? "";' -- "$CHECKOUT/custom/plugins/$THEME/composer.json" 2>/dev/null)
+echo "Stand $SHA, ShopPlugin $OLD_VERSION -> $NEW_VERSION, $THEME ${OLD_THEME_VERSION:-neu} -> $NEW_THEME_VERSION"
 
 step "Plugin-Ordner sichern"
 BACKUP="$HOME/plugins-backup-$(date +%F-%H%M).tar.gz"
@@ -117,6 +120,11 @@ if [ -n "$NEW_VERSION" ] && [ "$OLD_VERSION" != "$NEW_VERSION" ]; then
 else
   echo "  gleiche ShopPlugin-Version: database:migrate --all Essmann (findet nur Migrationen, die der Container schon kennt)"
   console database:migrate --all Essmann
+fi
+
+if [ -n "$OLD_THEME_VERSION" ] && [ "$OLD_THEME_VERSION" != "$NEW_THEME_VERSION" ]; then
+  echo "  neue Theme-Version: plugin:update $THEME"
+  console plugin:update "$THEME"
 fi
 
 # Übergang (nach dem ersten Live-Deploy mit dem Essmann Theme diesen Block entfernen): Vorgänger-Theme übergeben.

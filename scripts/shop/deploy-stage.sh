@@ -45,7 +45,10 @@ NEW_VERSION=$(php -r 'echo json_decode(@file_get_contents($argv[1]), true)["vers
 # Welches Theme bringt der ausgecheckte Stand mit? Bis der Theme-Branch auf allen Branches ist, kann ein Deploy
 # (z. B. ein Hotfix) noch das Vorgänger-Theme enthalten. Dann läuft alles wie früher, ohne Theme-Wechsel.
 if [ -f "$CHECKOUT/custom/plugins/EssmannTheme/composer.json" ]; then THEME=EssmannTheme; else THEME="$PREVIOUS_THEME"; fi
-echo "Stand $SHA, ShopPlugin $OLD_VERSION -> $NEW_VERSION, Theme $THEME"
+# Leer, solange das Theme auf dem Ziel noch nicht liegt: dann installiert es der Theme-Wechsel unten.
+OLD_THEME_VERSION=$(php -r 'echo json_decode(@file_get_contents($argv[1]), true)["version"] ?? "";' -- "$PLUGINS/$THEME/composer.json" 2>/dev/null)
+NEW_THEME_VERSION=$(php -r 'echo json_decode(@file_get_contents($argv[1]), true)["version"] ?? "";' -- "$CHECKOUT/custom/plugins/$THEME/composer.json" 2>/dev/null)
+echo "Stand $SHA, ShopPlugin $OLD_VERSION -> $NEW_VERSION, $THEME ${OLD_THEME_VERSION:-neu} -> $NEW_THEME_VERSION"
 
 step "Plugins nach $PLUGINS kopieren"
 for plugin in "$THEME" ShopPlugin EssmannFaq; do
@@ -76,6 +79,11 @@ console database:migrate --all Essmann
 # Task essmann.kern_availability_sync. Ohne neue Tasks ändert der Aufruf nichts, hängende "queued"-Tasks setzt er
 # wieder auf "scheduled", von Hand deaktivierte bleiben aus.
 console scheduled-task:register
+
+if [ -n "$OLD_THEME_VERSION" ] && [ "$OLD_THEME_VERSION" != "$NEW_THEME_VERSION" ]; then
+  echo "  neue Theme-Version: plugin:update $THEME"
+  console plugin:update "$THEME"
+fi
 
 # Übergang, bis Live auf dem Essmann Theme läuft (danach diesen Block entfernen): Vorgänger-Theme übergeben.
 # Der Befehl kopiert Theme-Werte und Plugin-Konfiguration und weist die Verkaufskanäle zu; ohne Vorgänger ändert er nichts.

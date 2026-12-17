@@ -21,7 +21,8 @@ function expect(string $what, string $expected, string $actual): void
         $failed = 1;
     }
 }
-function level(array $files, bool $versionOnly = false): string
+/** @param list<string> $versionOnly */
+function level(array $files, array $versionOnly = []): string
 {
     return ReleaseScope::classify($files, $versionOnly)->level();
 }
@@ -32,8 +33,11 @@ expect('Storefront-Twig', 'quick', level([$p . 'EssmannTheme/src/Resources/views
 expect('Twig-Partial des Themes', 'quick', level([$p . 'EssmannTheme/src/Resources/views/storefront/component/product/detail/function-tab.html.twig']));
 expect('Storefront-Snippet', 'quick', level([$p . 'ShopPlugin/src/Resources/snippet/de_DE/storefront.de-DE.json']));
 expect('CHANGELOG und Doku', 'quick', level([$p . 'ShopPlugin/CHANGELOG.md', 'DEPLOYMENT.md']));
-expect('composer.json, nur Version', 'quick', level([ReleaseScope::VERSION_FILE], true));
-expect('composer.json, mehr als Version', 'full', level([ReleaseScope::VERSION_FILE], false));
+[$shopPluginVersion, $themeVersion] = ReleaseScope::VERSION_FILES;
+expect('composer.json, nur Version', 'quick', level([$shopPluginVersion], [$shopPluginVersion]));
+expect('composer.json, mehr als Version', 'full', level([$shopPluginVersion]));
+expect('composer.json des Themes, nur Version', 'quick', level([$themeVersion], [$themeVersion]));
+expect('beide composer.json, eine mit mehr als Version', 'full', level([$shopPluginVersion, $themeVersion], [$themeVersion]));
 expect('PHP', 'full', level([$p . 'ShopPlugin/src/Service/FormMailService.php', $p . 'ShopPlugin/CHANGELOG.md']));
 expect('Migration', 'full', level([$p . 'ShopPlugin/src/Migration/Migration1793400000CreateEssmannContactRequest.php']));
 expect('eigenes Storefront-JS', 'full', level([$p . 'ShopPlugin/src/Resources/app/storefront/src/main.js']));
@@ -43,10 +47,10 @@ expect('Admin-Snippet', 'full', level([$p . 'ShopPlugin/src/Resources/app/admini
 expect('Mail-Template', 'full', level([$p . 'ShopPlugin/src/Resources/mail/order_confirmation/html.twig']));
 expect('Config', 'full', level([$p . 'ShopPlugin/src/Resources/config/services.xml']));
 expect('composer.lock', 'full', level(['composer.lock']));
-$mixed = ReleaseScope::classify(['a.scss', 'b.php'], false);
+$mixed = ReleaseScope::classify(['a.scss', 'b.php']);
 expect('gemischt: Auslöser', 'b.php', implode(',', $mixed->triggers));
 expect('gemischt: Darstellung', 'a.scss', implode(',', array_keys($mixed->display)));
-expect('leer', 'true', var_export(ReleaseScope::classify([], false)->isEmpty(), true));
+expect('leer', 'true', var_export(ReleaseScope::classify([])->isEmpty(), true));
 
 $versionDiff = "diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -3 +3 @@\n-    \"version\": \"1.0.60\",\n+    \"version\": \"1.0.61\",\n";
 expect('Diff nur Version', 'true', var_export(ReleaseScope::onlyVersionChanged($versionDiff), true));
@@ -72,7 +76,7 @@ if (is_dir($shop . '/.git')) {
     // 1.0.61 (14.12.2026) ohne den Composer-Abgleich: ein Selektor in _teaser.scss, CHANGELOGs, Versionssprung
     $r = ReleaseScope::fromGit($runner, $shop, '6dcf427', '130c77a');
     expect('1.0.61 ohne Composer-Abgleich -> Schnell-Set', 'quick', $r->level());
-    expect('  davon composer.json nur Version', 'nur das Versionsfeld', $r->display[ReleaseScope::VERSION_FILE] ?? '-');
+    expect('  davon composer.json nur Version', 'nur das Versionsfeld', $r->display[$shopPluginVersion] ?? '-');
     // 1.0.61 ganz: enthält 6dcf427 (composer.json und composer.lock mit Live abgeglichen)
     $r = ReleaseScope::fromGit($runner, $shop, '0ae329c', '130c77a');
     expect('1.0.61 ganz -> volle Suite', 'full', $r->level());

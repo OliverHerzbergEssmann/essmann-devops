@@ -127,7 +127,7 @@ HELP);
                 $io->note("Nicht dabei, weil noch nicht auf stage:\n" . $notOnStage);
             }
 
-            // Das Theme hat seit 2.0.0 eine eigene Version. Solange stage noch das Vorgänger-Theme hat, fehlt der Ordner.
+            // Das Essmann Theme hat eine eigene Version. Solange stage noch das Vorgänger-Theme hat, fehlt der Ordner.
             $plugins = array_filter(
                 ['ShopPlugin', 'EssmannTheme'],
                 static fn (string $plugin): bool => $runner->tryCapture(sprintf('git show origin/stage:custom/plugins/%s/composer.json', $plugin), $repo) !== null,

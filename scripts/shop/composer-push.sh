@@ -15,7 +15,7 @@
 # aktualisiert wird.
 #
 # Reihenfolge nach dem Install wie in deploy-live.sh (Begründung: essmann-shop/DEPLOYMENT.md, Live-Deploy Schritt 7):
-# Container neu bauen, Core-Migrationen, Plugin-Updates, Assets, Theme, Cache, Redis-Pools, Opcache, Pools.
+# Container neu bauen, Core-Migrationen, Opcache, Plugin-Updates, Assets, Theme, Cache, Redis-Pools, Opcache, Pools.
 #
 # Exit-Codes: 0 fertig, 1 Fehler (Composer-Stand zurückgerollt oder nichts geändert), 2 eingespielt, aber Smoke-Test
 # mit Befunden, 3 nur MODE=update: keine Paket-Updates, nichts geändert.
@@ -154,6 +154,13 @@ step "Plugins registrieren, Core-Migrationen, Plugin-Updates"
 console plugin:refresh --quiet
 console cache:clear
 migrate_core
+# Opcache gleich nach den Core-Migrationen leeren, nicht erst am Ende. Seit composer update/install mischen die
+# FPM-Worker (Live ohne validate_timestamps) alten Bytecode mit Klassen, die sie erst jetzt frisch von der Platte laden:
+# Live 14.12.2026 (Core 6.6.10.32 -> .33) drei 500er von 08:39:06 bis 08:39:23, im Log "Too few arguments to function
+# FileService::__construct()", bis der Reset am Ende lief. Vor den Migrationen ist der Reset verboten (DEPLOYMENT.md,
+# Schritt 7). Außerdem VOR plugin:update:all: Hebt das eine Plugin-Version an, wechselt der Cache-Ordner
+# (prod_h<hash> aus den Plugin-Versionen), und FPM baute dort mit altem Bytecode neu (Live-Deploy 17.12.2026).
+reset_opcache
 # Hat Composer ein Plugin-Paket angehoben, steht die neue Version erst nach plugin:update in der Datenbank.
 console plugin:update:all
 

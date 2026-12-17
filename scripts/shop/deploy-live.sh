@@ -120,15 +120,30 @@ migrate_core
 if [ "$THEME" = EssmannTheme ]; then
   console essmann:theme:takeover "$PREVIOUS_THEME" --config-domain="$PREVIOUS_THEME.config" --config-only --apply
 fi
-if [ -n "$NEW_VERSION" ] && [ "$OLD_VERSION" != "$NEW_VERSION" ]; then
+# Plugin-Migrationen immer zuerst (der Container kennt nach cache:clear oben alle neuen); plugin:update findet sie
+# danach als erledigt vor.
+console database:migrate --all Essmann
+SHOP_UPDATE=0; THEME_UPDATE=0
+if [ -n "$NEW_VERSION" ] && [ "$OLD_VERSION" != "$NEW_VERSION" ]; then SHOP_UPDATE=1; fi
+if [ -n "$OLD_THEME_VERSION" ] && [ "$OLD_THEME_VERSION" != "$NEW_THEME_VERSION" ]; then THEME_UPDATE=1; fi
+# Opcache VOR plugin:update leeren. plugin:update schreibt die neue Version in die DB, der Cache-Ordner der FPM-Worker
+# heißt nach den Plugin-Versionen (var/cache/prod_h<hash>) und wechselt damit. Im leeren neuen Ordner kompiliert FPM
+# die neuen Templates, ohne validate_timestamps aber noch mit dem alten Plugin-Bytecode: Live 17.12.2026 22:58:19 bis
+# 22:58:28 UTC 500er "Unknown essmann_image_sources filter" (geänderte WebpImageExtension, neues Theme-Template).
+# Bis zum Wechsel laufen die Worker komplett auf altem Bytecode, auch Container und Templates (gleiche Pfade). Nach
+# den Migrationen ist der Reset erlaubt (DEPLOYMENT.md, Schritt 7). Ohne Versionswechsel bleibt der Cache-Ordner,
+# dann reicht der Reset am Ende.
+if [ "$SHOP_UPDATE" = 1 ] || [ "$THEME_UPDATE" = 1 ]; then
+  echo "  Versionswechsel: Opcache vor plugin:update leeren (Migrationen sind durch)"
+  reset_opcache
+fi
+if [ "$SHOP_UPDATE" = 1 ]; then
   echo "  neue ShopPlugin-Version: plugin:update Essmann"
   console plugin:update Essmann
 else
-  echo "  gleiche ShopPlugin-Version: database:migrate --all Essmann (findet nur Migrationen, die der Container schon kennt)"
-  console database:migrate --all Essmann
+  echo "  gleiche ShopPlugin-Version: kein plugin:update"
 fi
-
-if [ -n "$OLD_THEME_VERSION" ] && [ "$OLD_THEME_VERSION" != "$NEW_THEME_VERSION" ]; then
+if [ "$THEME_UPDATE" = 1 ]; then
   echo "  neue Theme-Version: plugin:update $THEME"
   console plugin:update "$THEME"
 fi

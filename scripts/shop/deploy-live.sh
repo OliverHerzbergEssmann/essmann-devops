@@ -19,7 +19,7 @@ WITH_CATEGORY_CONTENT="${WITH_CATEGORY_CONTENT:-0}"
 SMOKE_LISTING_PATH="${SMOKE_LISTING_PATH:-/industriewaagen/}"
 SMOKE_PRODUCT_PATH="${SMOKE_PRODUCT_PATH:-}"
 BACKUP_KEEP="${BACKUP_KEEP:-}"
-export GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-ssh -i $HOME/.ssh/id_ed25519_github_live -o IdentitiesOnly=yes}"
+export GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-ssh -i $HOME/.ssh/id_ed25519_github_live -i $HOME/.ssh/id_ed25519_gitlab_essmannfaq -o IdentitiesOnly=yes}"
 PLUGINS="$ROOT/custom/plugins"
 # Vorgänger des Essmann Themes: nur für den einmaligen Theme-Wechsel, danach entfernen
 PREVIOUS_THEME="WebLabels"

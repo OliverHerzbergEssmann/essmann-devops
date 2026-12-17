@@ -58,7 +58,8 @@ shop:
       php: php
       checkout: ~/essmann-shop-release
       branch: release
-      git_ssh_command: ssh -i ~/.ssh/id_ed25519_github_live -o IdentitiesOnly=yes
+      # Zwei Schlüssel: GitHub fürs Shop-Repo, GitLab (Deploy-Key) fürs Submodule EssmannFaq
+      git_ssh_command: ssh -i ~/.ssh/id_ed25519_github_live -i ~/.ssh/id_ed25519_gitlab_essmannfaq -o IdentitiesOnly=yes
       marker_dir: ~/.essmann-ops/shop
 essy:
   label: ESSY

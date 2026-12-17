@@ -30,7 +30,8 @@ shop:
   e2e:
     repo: ~/code/e2e
     quick: npm run smoke:stage
-    full: npm run cy:stage
+    # Zwei Cypress-Prozesse gleichzeitig (e2e/scripts/run-parallel.js); seriell: npm run cy:stage
+    full: npm run cy:stage:parallel
   environments:
     ddev:
       kind: local

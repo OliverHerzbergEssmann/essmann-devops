@@ -65,7 +65,10 @@ git submodule update --init --recursive
 SHA=$(git rev-parse --short HEAD)
 OLD_VERSION=$(php -r 'echo json_decode(@file_get_contents($argv[1]), true)["version"] ?? "";' -- "$PLUGINS/ShopPlugin/composer.json" 2>/dev/null)
 NEW_VERSION=$(php -r 'echo json_decode(@file_get_contents($argv[1]), true)["version"] ?? "";' -- "$CHECKOUT/custom/plugins/ShopPlugin/composer.json" 2>/dev/null)
-echo "Stand $SHA, ShopPlugin $OLD_VERSION -> $NEW_VERSION"
+# Welches Theme bringt der ausgecheckte Stand mit? Bis der Theme-Branch auf allen Branches ist, kann ein Deploy
+# (z. B. ein Hotfix) noch das Vorgänger-Theme enthalten. Dann läuft alles wie früher, ohne Theme-Wechsel.
+if [ -f "$CHECKOUT/custom/plugins/EssmannTheme/composer.json" ]; then THEME=EssmannTheme; else THEME="$PREVIOUS_THEME"; fi
+echo "Stand $SHA, ShopPlugin $OLD_VERSION -> $NEW_VERSION, Theme $THEME"
 
 step "Plugin-Ordner sichern"
 BACKUP="$HOME/plugins-backup-$(date +%F-%H%M).tar.gz"
@@ -89,7 +92,7 @@ case "$BACKUP_KEEP" in
 esac
 
 step "Unterschiede zum laufenden Stand"
-for plugin in EssmannTheme ShopPlugin EssmannFaq; do
+for plugin in "$THEME" ShopPlugin EssmannFaq; do
   # diff endet bei Unterschieden mit 1; unter pipefail wuerde das den Deploy abbrechen
   changed=$({ diff -rq -x vendor -x .git -x node_modules -x .claude -x AGENTS.md "$CHECKOUT/custom/plugins/$plugin/" "$PLUGINS/$plugin/" 2>/dev/null || true; } | wc -l | tr -d ' ')
   echo "  $plugin: $changed Datei(en) anders"
@@ -97,7 +100,7 @@ done
 
 step "Plugins nach $PLUGINS kopieren"
 cd "$ROOT"
-rsync -a --info=stats0,flist0 --delete --exclude=.claude --exclude=AGENTS.md "$CHECKOUT/custom/plugins/EssmannTheme/" "$PLUGINS/EssmannTheme/"
+rsync -a --info=stats0,flist0 --delete --exclude=.claude --exclude=AGENTS.md "$CHECKOUT/custom/plugins/$THEME/" "$PLUGINS/$THEME/"
 rsync -a --info=stats0,flist0 --delete --exclude=.claude --exclude=AGENTS.md "$CHECKOUT/custom/plugins/ShopPlugin/" "$PLUGINS/ShopPlugin/"
 rsync -a --info=stats0,flist0 --delete --delete-excluded --exclude=vendor --exclude=.git --no-group --no-owner "$CHECKOUT/custom/plugins/EssmannFaq/" "$PLUGINS/EssmannFaq/"
 
@@ -119,13 +122,15 @@ fi
 # Übergang (nach dem ersten Live-Deploy mit dem Essmann Theme diesen Block entfernen): Vorgänger-Theme übergeben.
 # Der Befehl kopiert Theme-Werte und Plugin-Konfiguration und weist die Verkaufskanäle zu; ohne Vorgänger ändert er nichts.
 # Bewusst ohne --remove-old: Den alten Theme-Datensatz und die alten Config-Schlüssel löscht auf Live niemand automatisch.
-step "Theme-Wechsel auf EssmannTheme (einmalig)"
-console plugin:install --activate EssmannTheme
-console essmann:theme:takeover "$PREVIOUS_THEME" --config-domain="$PREVIOUS_THEME.config" --apply
-if [ -d "${PLUGINS:?}/$PREVIOUS_THEME" ]; then
-  echo "  entferne alten Theme-Ordner $PREVIOUS_THEME (liegt im Plugin-Backup von eben)"
-  rm -rf "${PLUGINS:?}/$PREVIOUS_THEME"
-  console plugin:refresh --quiet
+if [ "$THEME" = EssmannTheme ]; then
+  step "Theme-Wechsel auf EssmannTheme (einmalig)"
+  console plugin:install --activate EssmannTheme
+  console essmann:theme:takeover "$PREVIOUS_THEME" --config-domain="$PREVIOUS_THEME.config" --apply
+  if [ -d "${PLUGINS:?}/$PREVIOUS_THEME" ]; then
+    echo "  entferne alten Theme-Ordner $PREVIOUS_THEME (liegt im Plugin-Backup von eben)"
+    rm -rf "${PLUGINS:?}/$PREVIOUS_THEME"
+    console plugin:refresh --quiet
+  fi
 fi
 
 step "Cache, Assets, Theme (Reihenfolge ist Absicht, DEPLOYMENT.md Schritt 7 bis 8a)"

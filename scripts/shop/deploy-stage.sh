@@ -42,10 +42,13 @@ git submodule update --init --recursive
 SHA=$(git rev-parse --short HEAD)
 OLD_VERSION=$(php -r 'echo json_decode(@file_get_contents($argv[1]), true)["version"] ?? "";' -- "$PLUGINS/ShopPlugin/composer.json")
 NEW_VERSION=$(php -r 'echo json_decode(@file_get_contents($argv[1]), true)["version"] ?? "";' -- "$CHECKOUT/custom/plugins/ShopPlugin/composer.json")
-echo "Stand $SHA, ShopPlugin $OLD_VERSION -> $NEW_VERSION"
+# Welches Theme bringt der ausgecheckte Stand mit? Bis der Theme-Branch auf allen Branches ist, kann ein Deploy
+# (z. B. ein Hotfix) noch das Vorgänger-Theme enthalten. Dann läuft alles wie früher, ohne Theme-Wechsel.
+if [ -f "$CHECKOUT/custom/plugins/EssmannTheme/composer.json" ]; then THEME=EssmannTheme; else THEME="$PREVIOUS_THEME"; fi
+echo "Stand $SHA, ShopPlugin $OLD_VERSION -> $NEW_VERSION, Theme $THEME"
 
 step "Plugins nach $PLUGINS kopieren"
-for plugin in EssmannTheme ShopPlugin EssmannFaq; do
+for plugin in "$THEME" ShopPlugin EssmannFaq; do
   echo "  $plugin"
   rm -rf "${PLUGINS:?}/$plugin/"
   rsync -a --info=stats0,flist0 --delete --delete-excluded --exclude=vendor --exclude=.git --exclude=node_modules \
@@ -76,13 +79,15 @@ console scheduled-task:register
 
 # Übergang, bis Live auf dem Essmann Theme läuft (danach diesen Block entfernen): Vorgänger-Theme übergeben.
 # Der Befehl kopiert Theme-Werte und Plugin-Konfiguration und weist die Verkaufskanäle zu; ohne Vorgänger ändert er nichts.
-step "Theme-Wechsel auf EssmannTheme (einmalig)"
-console plugin:install --activate EssmannTheme
-console essmann:theme:takeover "$PREVIOUS_THEME" --config-domain="$PREVIOUS_THEME.config" --apply --remove-old
-if [ -d "${PLUGINS:?}/$PREVIOUS_THEME" ]; then
-  echo "  entferne alten Theme-Ordner $PREVIOUS_THEME"
-  rm -rf "${PLUGINS:?}/$PREVIOUS_THEME"
-  console plugin:refresh --quiet
+if [ "$THEME" = EssmannTheme ]; then
+  step "Theme-Wechsel auf EssmannTheme (einmalig)"
+  console plugin:install --activate EssmannTheme
+  console essmann:theme:takeover "$PREVIOUS_THEME" --config-domain="$PREVIOUS_THEME.config" --apply --remove-old
+  if [ -d "${PLUGINS:?}/$PREVIOUS_THEME" ]; then
+    echo "  entferne alten Theme-Ordner $PREVIOUS_THEME"
+    rm -rf "${PLUGINS:?}/$PREVIOUS_THEME"
+    console plugin:refresh --quiet
+  fi
 fi
 
 step "Cache, Assets, Theme (Reihenfolge ist Absicht, siehe DEPLOYMENT.md)"

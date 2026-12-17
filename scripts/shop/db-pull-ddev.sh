@@ -219,10 +219,13 @@ ddev exec bin/console database:migrate EssmannFAQ --all --quiet
 
 # Übergang, bis Live auf dem Essmann Theme läuft (danach samt --exclude=WebLabels oben entfernen): Die Live-DB kennt
 # noch das Vorgänger-Theme, der Code hier nicht mehr. Ohne Vorgänger in der DB ändert der Befehl nichts.
-echo "→ Theme-Wechsel auf EssmannTheme nachziehen..."
-ddev exec bin/console plugin:refresh --quiet
-ddev exec bin/console plugin:install --activate EssmannTheme --quiet
-ddev exec bin/console essmann:theme:takeover WebLabels --config-domain=WebLabels.config --apply --remove-old
+# Nur wenn der Code hier das neue Theme schon hat, sonst bleibt das Vorgänger-Theme wie importiert.
+if [ -f "$SHOP_ROOT/custom/plugins/EssmannTheme/composer.json" ]; then
+  echo "→ Theme-Wechsel auf EssmannTheme nachziehen..."
+  ddev exec bin/console plugin:refresh --quiet
+  ddev exec bin/console plugin:install --activate EssmannTheme --quiet
+  ddev exec bin/console essmann:theme:takeover WebLabels --config-domain=WebLabels.config --apply --remove-old
+fi
 
 # Schutz zuerst: Mailer, Tracking, Captcha und DooFinder laufen vor allem, was Mails oder Jobs anstoßen kann
 # (messenger:consume arbeitet die Queue der Live-DB ab) und vor dem Löschen, das scheitern kann.

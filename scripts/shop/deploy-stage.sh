@@ -69,6 +69,12 @@ console plugin:refresh --quiet
 # (neue Konstruktor-Argumente in services.yaml) in "Too few arguments" (Live 04.11.2026, Code war da schon kopiert).
 console cache:clear
 migrate_core
+# Übergang (mit dem Block "Theme-Wechsel" unten entfernen): Plugin-Konfiguration des Vorgänger-Themes VOR plugin:update
+# übernehmen. plugin:update speichert für neue Felder den Standardwert, danach gälte der Schlüssel als gesetzt
+# (Stage 17.12.2026: Mindestbestellwert 50 statt 100).
+if [ "$THEME" = EssmannTheme ]; then
+  console essmann:theme:takeover "$PREVIOUS_THEME" --config-domain="$PREVIOUS_THEME.config" --config-only --apply
+fi
 if [ -n "$NEW_VERSION" ] && [ "$OLD_VERSION" != "$NEW_VERSION" ]; then
   echo "  neue ShopPlugin-Version: plugin:update Essmann"
   console plugin:update Essmann

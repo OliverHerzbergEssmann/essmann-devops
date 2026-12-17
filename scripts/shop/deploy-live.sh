@@ -114,6 +114,12 @@ console plugin:refresh --quiet
 console cache:clear
 # Core vor den eigenen Plugins: deren Migrationen und plugin:update bauen auf dem Core-Schema auf (DEPLOYMENT.md, Schritt 7)
 migrate_core
+# Übergang (mit dem Block "Theme-Wechsel" unten entfernen): Plugin-Konfiguration des Vorgänger-Themes VOR plugin:update
+# übernehmen. plugin:update speichert für neue Felder den Standardwert, danach gälte der Schlüssel als gesetzt
+# (Stage 17.12.2026: Mindestbestellwert 50 statt 100).
+if [ "$THEME" = EssmannTheme ]; then
+  console essmann:theme:takeover "$PREVIOUS_THEME" --config-domain="$PREVIOUS_THEME.config" --config-only --apply
+fi
 if [ -n "$NEW_VERSION" ] && [ "$OLD_VERSION" != "$NEW_VERSION" ]; then
   echo "  neue ShopPlugin-Version: plugin:update Essmann"
   console plugin:update Essmann

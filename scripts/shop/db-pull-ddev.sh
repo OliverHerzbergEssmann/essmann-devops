@@ -287,9 +287,11 @@ fi
 rm -f "$INTEGRATION_BACKUP"
 
 echo "→ Elasticsearch-Index neu aufbauen (Live nutzt ES 7.10.2) — MUSS nach den Migrationen laufen, sonst schlagen Indexing-Jobs auf Spalten fehl, die die Essmann-Migrationen gerade erst angelegt haben..."
-ddev exec bin/console es:index
-# Indexing-Messages abarbeiten, damit die Suche sofort funktioniert
+# Erst die wartenden Nachrichten abarbeiten (z. B. Indexer aus den Migrationen), damit der Index deren Ergebnis enthält.
 ddev exec bin/console messenger:consume async --time-limit=30 --memory-limit=512M --quiet || true
+# --no-queue indexiert synchron und setzt am Ende den Alias. Über die Queue blieb er auf dem Index von vor dem Import,
+# bis der Worker ihn irgendwann umschaltete: Filter zeigten alte Werte (Fund 17.12.2026).
+ddev exec bin/console es:index --no-queue --no-progress
 
 if [ "$WITH_CUSTOMER_DATA" -eq 0 ]; then
     echo "→ Kundendaten entfernen (Anfragen, Bestellungen, Kunden, Newsletter-Abonnenten, Gast-Bewertungen, Mail-Archiv – mit --with-customer-data z.B. für Support-/Order-Debugging übernehmen)..."

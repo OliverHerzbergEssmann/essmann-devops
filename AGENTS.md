@@ -40,6 +40,7 @@ src/Shell/ReleaseScope.php     Release-Testumfang aus dem Diff: nur Darstellung 
 src/Status/Collector.php       sammelt Probe, HTTP-Prüfung und Git-Abstände je Umgebung
 src/Command/OpsCommand.php     Basis: Runner, scriptEnv() (ROOT, PHP, BRANCH, URL, MARKER_DIR, CHECKOUT, GIT_SSH_COMMAND)
 src/Command/StatusCommand.php  ops status
+src/Command/AuditCommand.php   ops audit: composer audit für Shop Live, ESSY prod, PIM prod (liest nur); weekly ruft es zuletzt auf
 src/Command/Shop/              DbSyncCommand, PluginsSyncCommand, ComposerPushCommand, DeployCommand (stage und live), CleanupCommand, MediaBackupCommand
 src/Command/Essy/              DeployCommand, KernSftpCommand, KernBackupCommand
 scripts/shop/probe.sh          liest Zustand (key=value), ändert nichts
@@ -55,6 +56,7 @@ scripts/shop/media-backup.sh   läuft auf dem Mac: Bilder von Live (public/media
 scripts/lib.sh                 Helfer für lokale Skripte, darunter keep_latest (Aufräumen alter Sicherungen)
 tests/keep-latest.sh           prüft keep_latest in einem Wegwerf-Ordner (bash tests/keep-latest.sh)
 tests/branch-promotion.php     prüft BranchPromotion gegen Wegwerf-Repos (php tests/branch-promotion.php)
+tests/audit-summary.php        prüft die Auswertung von composer audit (php tests/audit-summary.php)
 tests/release-scope.php        prüft die Einstufung des Release-Testumfangs, auch gegen echte Releases im Shop-Repo (lesend)
 scripts/essy/probe.sh          liest Zustand von ESSY
 scripts/pim/probe.sh           liest Zustand des PIM (ddev oder NUC); Release des letzten Deploys aus .dep/releases
@@ -130,6 +132,7 @@ ein nicht leerer Wert in `.env.local` gewinnt dagegen immer. Shop: `.env.local` 
 
 ## Gedächtnis
 
+- **18.12.2026:** Neuer Befehl `ops audit` (composer audit für Shop Live, ESSY prod und PIM prod), `ops weekly` ruft ihn als letzten Schritt auf. Auftrag Olli. Anlass: FroshTools meldete auf Live 52 Sicherheitshinweise, ESSY und PIM hatten dieselben Symfony-Lücken, und dort zeigte das niemand an. Geprüft wird der laufende Stand: `composer.json`/`composer.lock` werden lesend vom Ziel geholt und auf dem Mac mit `composer audit --locked` geprüft (keine Composer-Abhängigkeit auf den Servern). Hinweise lassen weekly nicht scheitern, sie stehen im Ergebnis und als Warnung. Geprüft: `tests/audit-summary.php`, `ops audit` (alle drei sauber), Gegenprobe mit dem Shop-Lock von vor dem Update (61 Hinweise in 18 Paketen, critical), `ops weekly --dry-run`.
 - **17.12.2026:** Das Essmann Theme hat eine eigene Version (ab 1.0.0, Major.Minor.Patch; Auftrag Olli). `deploy-stage.sh` und `deploy-live.sh` rufen bei neuer Theme-Version `plugin:update` für das Theme auf, beim ersten Mal installiert es weiter der Theme-Wechsel. `shop:deploy live` prüft composer.json gegen CHANGELOG-Kopf für ShopPlugin und Theme und warnt, wenn ein Plugin Änderungen hat, aber noch auf der Version von Live steht. `ReleaseScope` wertet einen reinen Versionssprung bei beiden als Darstellung. Geprüft: Syntax, `tests/release-scope.php`, `shop:deploy live --dry-run`, `plugin:update EssmannTheme` auf ddev; kein echter Deploy.
 - **17.12.2026:** `db-pull-ddev.sh` baut den Suchindex jetzt mit `es:index --no-queue` wie `db-sync-stage.sh`. Vorher lief die Indexierung über die Queue, und der Alias zeigte nach dem Pull weiter auf den alten Index: ddev hatte alte Filterwerte, der e2e-Test zum Wägebereich war rot. Der Queue-Lauf (30 s) steht jetzt vor der Indexierung. Geprüft: Syntax und die beiden Befehle einzeln auf ddev; ein ganzer Pull damit steht noch aus.
 - **17.12.2026:** `shop:deploy live` startet die volle Suite jetzt mit `npm run cy:stage:parallel` (zwei Cypress-Prozesse, `e2e/scripts/run-parallel.js`) statt `npm run cy:stage`. Auftrag Olli: Die Tests müssen schneller werden. Gemessen am 17.12.2026 auf Stage: 98 Specs in 10:20 Minuten, ein roter Test wegen fehlender Daten auf Stage, auch einzeln rot. Rot bricht wie bisher ab (Exit-Code 1, auch wenn eine Spec kein Ergebnis liefert). Nur die Zeile `shop.e2e.full` in `config/environments.yaml` hat sich geändert, zurück geht es mit `npm run cy:stage`. Das Schnell-Set bleibt seriell. Ein echter Release damit steht noch aus.

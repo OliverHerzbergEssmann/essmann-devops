@@ -2,6 +2,7 @@
 <?php
 declare(strict_types=1);
 
+use Essmann\DevOps\Command\AuditCommand;
 use Essmann\DevOps\Command\Essy\DeployCommand as EssyDeployCommand;
 use Essmann\DevOps\Command\Essy\KernBackupCommand;
 use Essmann\DevOps\Command\Essy\KernSftpCommand;
@@ -39,6 +40,7 @@ $application->addCommands([
     new EssyDeployCommand($environments),
     new KernSftpCommand($environments),
     new KernBackupCommand($environments),
+    new AuditCommand($environments),
     new WeeklyCommand($environments),
 ]);
 $application->run();

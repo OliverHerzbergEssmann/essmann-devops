@@ -18,7 +18,7 @@ use Symfony\Component\Console\Style\SymfonyStyle;
  */
 #[AsCommand(
     name: 'weekly',
-    description: 'Montags-Routine Shop: composer update auf Live, Composer und DB nach Stage und ddev, composer.lock auf main, Status',
+    description: 'Montags-Routine Shop: composer update auf Live, Composer und DB nach Stage und ddev, composer.lock auf main, Status, Sicherheitshinweise',
 )]
 final class WeeklyCommand extends OpsCommand
 {
@@ -41,6 +41,9 @@ Reihenfolge, jeder Schritt nur, wenn der vorige nicht gescheitert ist:
   6. composer.json/lock aus dem Shop-Repo auf main committen und pushen, über einen eigenen Worktree:
      der Branch und die Arbeitskopie des Shop-Repos bleiben unberührt (die geänderte Datei bleibt dort liegen)
   7. ops status
+  8. ops audit                             (composer audit für Shop Live, ESSY prod und PIM prod; liest nur, läuft
+                                            auch im Trockenlauf und nach einem gescheiterten Schritt; Hinweise
+                                            stehen im Ergebnis, die Routine scheitert daran nicht)
 
 Nicht enthalten (brauchen sudo oder eine Entscheidung): apt auf Stage, brew auf dem Mac, Updates von ESSY und PIM.
 
@@ -117,6 +120,17 @@ HELP);
         $statusInput->setInteractive(false);
         $this->getApplication()->find('status')->run($statusInput, $output);
 
+        // Liest nur, darum auch im Trockenlauf und nach einem Fehler: Lücken sollen jeden Montag sichtbar sein.
+        $start = microtime(true);
+        $auditInput = new ArrayInput(['command' => 'audit']);
+        $auditInput->setInteractive(false);
+        $auditRc = $this->getApplication()->find('audit')->run($auditInput, $output);
+        $results[] = ['Sicherheitshinweise', match ($auditRc) {
+            0 => 'keine',
+            AuditCommand::FOUND => 'GEFUNDEN, siehe ops audit',
+            default => 'nicht vollständig geprüft (Code ' . $auditRc . ')',
+        }, microtime(true) - $start];
+
         $io->section('Ergebnis');
         $io->table(['Schritt', 'Ergebnis', 'Dauer'], array_map(
             static fn (array $r): array => [$r[0], $r[1], $r[2] > 0 ? sprintf('%d:%02d', intdiv((int) $r[2], 60), (int) $r[2] % 60) : ''],
@@ -126,6 +140,11 @@ HELP);
             $io->error('Montags-Routine nicht vollständig, siehe Ausgabe des gescheiterten Schritts.');
 
             return Command::FAILURE;
+        }
+        if ($auditRc !== 0) {
+            $io->warning('Montags-Routine fertig, aber composer audit hat etwas gemeldet, siehe Tabelle oben.');
+
+            return Command::SUCCESS;
         }
         $io->success('Montags-Routine fertig.');
 
